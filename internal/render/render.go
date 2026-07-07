@@ -18,8 +18,8 @@ import (
 
 // EmojiSep separates a section's emoji from its value(s).
 //
-// NOTE (spec question, one-line change): DESIGN.md's section table shows the
-// emoji and value adjacent, while examples.txt uses "emoji: value". This v1
+// NOTE (spec question, one-line change): docs/DESIGN.md's section table shows the
+// emoji and value adjacent, while docs/examples.txt uses "emoji: value". This v1
 // scaffold uses a single space; switch to ": " here if the colon style is
 // confirmed. Not wired to config to avoid inventing a key the handoff config
 // does not define.

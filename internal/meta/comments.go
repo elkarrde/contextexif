@@ -5,7 +5,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Package meta implements the read side of the parse contract described in
-// DESIGN.md: it resolves each display field from the Comments block first, then
+// docs/DESIGN.md: it resolves each display field from the Comments block first, then
 // standard EXIF tags, using the JPEG/EXIF primitives from exifscalpel. It reads
 // only; nothing is ever written back to the file.
 package meta

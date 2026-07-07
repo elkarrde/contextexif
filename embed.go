@@ -10,7 +10,7 @@
 // renderer (internal/render), the shell context-menu registration
 // (internal/shellmenu), and the editable window (internal/ui) on top of it.
 //
-// The design and rationale live in DESIGN.md; the concrete default section set
+// The design and rationale live in docs/DESIGN.md; the concrete default section set
 // lives in config.default.toml, embedded below.
 package contextexif
 

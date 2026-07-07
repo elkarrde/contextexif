@@ -9,7 +9,7 @@
 // auto-copies on open; on other platforms the scaffold prints to stdout so the
 // cross-platform parse/format core can be exercised during development.
 //
-// The window contract (Windows), per DESIGN.md:
+// The window contract (Windows), per docs/DESIGN.md:
 //   - A single window: a multiline textbox pre-filled with the block, a "Copy"
 //     button, and Cancel/close. No menu bar, no in-app settings.
 //   - The block is copied to the clipboard immediately on open, so click-away

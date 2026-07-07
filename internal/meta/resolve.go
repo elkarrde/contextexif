@@ -71,7 +71,7 @@ func resolveExifFallback(fields map[string]string, d *exif.Data, payload []byte)
 	// TODO(v1): numeric fallbacks need TIFF value formatting, not just a string
 	// read: ExposureTime/FNumber/FocalLength are RATIONAL (num/den -> "1/125",
 	// "ƒ/7.1"), ISOSpeedRatings is SHORT. Decode exif.Data.Find(ExifIFD, tag)
-	// entries by Type/ByteOrder and format per the DESIGN exposure examples.
+	// entries by Type/ByteOrder and format per the docs/DESIGN.md exposure examples.
 	_ = tagExposureTime
 	_ = tagFNumber
 	_ = tagISOSpeed

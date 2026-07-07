@@ -9,7 +9,7 @@
 // to the clipboard. The same binary registers/removes its own Explorer
 // context-menu entry via -install / -uninstall.
 //
-// Invocation contract (DESIGN.md): Explorer is configured with
+// Invocation contract (docs/DESIGN.md): Explorer is configured with
 // MultiSelectModel=Document, so it launches this exe once with every selected
 // path as a separate argument. Exactly one JPEG path is required; anything else
 // is an error, which is what turns a multi-select into a single error dialog
