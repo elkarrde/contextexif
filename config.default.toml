@@ -1,0 +1,138 @@
+# contextexif — default configuration
+#
+# Embedded into the binary via go:embed and used as-is if no config.toml
+# exists at %APPDATA%\contextexif\config.toml. Copy this file there and edit
+# to override — the app checks that path first, falls back to this embedded
+# default otherwise. No rebuild needed to change emoji, field order, or joiners.
+#
+# Source data: the "Comments block" (Exif.Photo.UserComment, mirrored to
+# Exif.Image.XPComment) as specified in the roll CLI vault's
+# "Metadata Standard.md". Key vocabulary: Camera, Lens, Film, Process, Frame,
+# Exposure, Aperture, EI, Push/Pull, Developed by, Developer, Temperature,
+# Time, Scanner, Roll, Filter, Orientation, Notes.
+#
+# Keys used here that are NOT yet in that vault doc (flag for adding there,
+# so a future roll CLI writer stays in sync with this reader):
+#   - Scanner software
+#   - Location
+#   - Filter (Metadata Standard has "Filter" per-frame already, but as a
+#     single string; this config expects a list — see [[section.filter]] note)
+#   - FocalLength (film side; digital gets it automatically from EXIF)
+#
+# Section rule: a line is only printed if at least one of its `fields` has a
+# value. If some fields are present and others aren't, the joiner is applied
+# only between present values (no dangling separators).
+#
+# Joiner default: middle dot " · " everywhere below, matching real usage —
+# but intentionally inconsistent in practice (e.g. "35mm, ISO 640" instead
+# of "35mm · ISO 640" happens by hand). Each section's joiner is independently
+# configurable here for exactly that reason. See "Future: per-copy separator
+# choice" at the bottom for the v2/v3 idea of picking a joiner at copy time
+# rather than only in config — until then, the editable window is where you
+# fix up joiner style per photo.
+
+[general]
+show_author_copyright = true
+enable_exif_fallback = true
+
+[[section]]
+key      = "camera"
+emoji    = "📷"
+fields   = ["Camera"]
+order    = 1
+
+[[section]]
+key      = "lens"
+emoji    = "🔭"
+fields   = ["Lens"]
+order    = 2
+# Own line, not joined with camera — per the newer examples. Omitted
+# entirely for fixed-lens cameras with no Lens value (e.g. most TLRs).
+
+[[section]]
+key      = "film"
+emoji    = "🎞️"
+fields   = ["Film"]
+order    = 3
+# @EI suffix deliberately deferred to v2 — real usage shows the exposure
+# line (🎬) already carries ISO/EI, and doubling it up on the film line
+# isn't common enough to default on. Editable window covers the rare case.
+
+[[section]]
+key      = "filter"
+emoji    = "🔴"
+fields   = ["Filter"]
+joiner   = " + "
+order    = 4
+# "Filter" holds one or more filter names/types, joined with " + " when
+# stacked (e.g. "IR820nm + ND8"). Emoji is a placeholder per-shoot default —
+# auto-detecting color from filter type (ND→⚫, CPL→⚪, colored→🔴/🟡/🟢/🔵,
+# per the existing ExifNotes filter emoji vocabulary in the roll CLI vault)
+# is a v2 idea, noted but not built for v1. Section omitted if no filter used.
+
+[[section]]
+key      = "lab"
+emoji    = "🧪"
+fields   = ["Developed by", "Developer", "Temperature", "Time"]
+joiner   = " · "
+order    = 5
+
+[[section]]
+key      = "scanner"
+emoji    = "🔬"
+fields   = ["Scanner", "Scanner software"]
+joiner   = " + "
+order    = 6
+
+[[section]]
+key      = "location"
+emoji    = "🌐"
+fields   = ["Location"]
+order    = 7
+# Freetext place name (e.g. "Verona, Italy"), not GPS coordinates. New
+# Comments-block key — not in Metadata Standard.md yet.
+
+[[section]]
+key      = "exposure"
+emoji    = "🎬"
+# Sun ☀️ was the original idea and is still a solid alternative if 🎬 (which
+# reads more "film/roll" than "light") doesn't feel right in practice —
+# easy one-line swap in this config, noted here rather than picked for you.
+fields   = ["FocalLength", "Exposure", "Aperture", "EI"]
+joiner   = " · "
+order    = 8
+label_prefix = { EI = "ISO " }
+# FocalLength: automatic from standard EXIF on digital bodies; on film,
+# comes from the Comments-block "FocalLength" key if hand-recorded (useful
+# for zooms — see the Tamron/Sigma zoom examples). Omitted for primes where
+# it's redundant with the lens name, at your discretion when tagging.
+
+[attribution]
+# Fallback values used only when the JPEG's own IFD0 Artist/Copyright tags
+# are empty. The editable window is where you strip these per-photo (e.g.
+# drop the email before pasting somewhere public) — nothing here is ever
+# written back to the file.
+default_artist    = "Neven Falica <nfalica@gmail.com>"
+default_copyright = "All rights reserved. Do not use without permission."
+
+[[section]]
+key      = "attribution"
+emoji    = "©"
+fields   = ["Artist", "Copyright"]
+joiner   = " · "
+order    = 9
+source   = "exif_standard"   # reads IFD0 tags directly, not the Comments block
+# Confirmed format: "© Artist · Copyright", not a full sentence — matches
+# the symbol style, not the "Copyright by ... Do not use without permission"
+# prose style seen in one draft example.
+
+# ---------------------------------------------------------------------------
+# Future: per-copy separator choice (v2/v3 idea, not built for v1)
+#
+# Joiners are fixed per-section in this file for v1. A nicer long-term UX:
+# let the separator be chosen at the moment of invoking/copying (e.g. a
+# small dropdown or hotkey in the editable window — "·" / "," / "-" / " ")
+# rather than only editable by hand-editing this TOML. Until that exists,
+# the editable window's free-text box is the practical workaround for
+# fixing up joiner style on any given photo.
+# ---------------------------------------------------------------------------

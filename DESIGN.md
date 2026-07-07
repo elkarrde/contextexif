@@ -1,0 +1,129 @@
+# contextexif — Design & Feature Spec
+
+Windows Explorer right-click action: read a JPEG's film-photography metadata, format it as a short emoji-labelled block, show it in an editable window, copy to clipboard. Single Go binary, no install beyond running `contextexif.exe -install` once.
+
+Status: **design only**. Code is Claude Code's job. This doc + `config.default.toml` are the handoff.
+
+---
+
+## Data source (the parse contract)
+
+Primary source: the **Comments block**, as specified in the roll CLI vault
+(`Dev Docs/roll CLI/Metadata Standard.md`) — a `Key: Value`, one-per-line block written to:
+
+- `Exif.Photo.UserComment` (primary)
+- `Exif.Image.XPComment` (Windows mirror, fallback if UserComment absent/unreadable)
+
+Example of what we're parsing:
+```
+Camera: Pentax MZ-S
+Lens: smc Pentax-FA 50mm F1.4
+Film: Fujichrome Sensia 200
+Process: E-6
+Frame: 34
+Exposure: 1/90s
+Aperture: f/2.8
+EI: 200
+Developed by: Foto-studio Centar, Zagreb
+Developer: Adonal 1+50, 21°C
+Scanner: Plustek OpticFilm 8100
+Roll: 121
+
+iso3200.net roll v1
+```
+
+Known key vocabulary (from Metadata Standard): `Camera`, `Lens`, `Film`, `Process`, `Frame`, `Exposure`, `Aperture`, `EI`, `Push/Pull`, `Developed by`, `Developer`, `Temperature`, `Time`, `Scanner`, `Roll`, `Filter`, `Orientation`, `Notes`.
+
+**This means contextexif and the not-yet-built roll CLI read/write the same standard — no second format to maintain.**
+
+### Fallback layers (in order, first hit wins per field)
+
+1. Comments block key (above) — the designed, structured source.
+2. Standard EXIF tags, for photos that were never tagged by roll CLI (e.g. straight off a scanner, no manual tagging yet):
+   - Camera → IFD0 `Model` (0x0110)
+   - Lens → ExifIFD `LensModel` (0xA434), if the body/lens actually reports it (rare on manual/adapted film lenses)
+   - Exposure/Aperture/EI → ExifIFD `ExposureTime` (0x829A), `FNumber` (0x829D), `ISOSpeedRatings` (0x8827)
+3. `Exif.Image.ImageDescription` / `Xmp.dc.description` short caption, as a last resort — only useful for display, not reliably parseable into separate camera/lens/film (it's a single `·`-joined string per the Metadata Standard's "Description" field). Used only to avoid showing a totally empty camera line; never used to populate film/lab/scanner.
+
+If a field resolves at none of these layers, it's simply absent — see "missing value rule" below.
+
+---
+
+## Output sections
+
+Each output line is a **section**: an emoji, one or more source fields, and a joiner if there's more than one field. Sections are defined in config, not hardcoded, so you can rearrange/re-emoji per config without a rebuild.
+
+Default section set, in order:
+
+| Section | Emoji (default) | Comments-block fields used | Joiner | Example output |
+|---|---|---|---|---|
+| Camera | 📷 | `Camera` | — | `Pentax MX` |
+| Lens | 🔭 | `Lens` | — | `smc Pentax-M 20mm F4` |
+| Film | 🎞️ | `Film` | — | `Kodak T-Max P3200` |
+| Filter | 🔴 | `Filter` | ` + ` | `IR820nm + ND8` |
+| Lab / Developer | 🧪 | `Developed by`, `Developer`, `Temperature`, `Time` | ` · ` | `Rodinal 1+50 · 22°C` |
+| Scanner | 🔬 | `Scanner`, `Scanner software` | ` + ` | `Plustek OpticFilm 8100` or `Canon CanoScan 8800F + VueScan` |
+| Location | 🌐 | `Location` | — | `Verona, Italy` |
+| Exposure | 🎬 (☀️ noted as a solid alternative) | `FocalLength`, `Exposure`, `Aperture`, `EI` | ` · ` | `1/125 · ƒ/7.1 · ISO 1600` or `180mm · 1/90 · f/11 · ISO 125` |
+| Author / Copyright | © | `Artist`, `Copyright` (standard EXIF, not Comments block) | ` · ` | `© Neven Falica <nfalica@gmail.com> · All rights reserved. Do not use without permission.` |
+
+Camera and Lens are separate lines (not joined) — confirmed by the newer examples, superseding the very first two mockups which joined them.
+
+### Notes on specific sections
+
+**Film line — no `@EI` in v1.** Real examples show EI/ISO already carried on the Exposure line; doubling it onto the Film line isn't common usage. Deferred to v2. The editable window covers the rare case where you want it duplicated.
+
+**Filter line.** Holds one or more filter names, joined with `+` when stacked (e.g. an IR filter plus an ND filter). The emoji is a manual per-shoot default for v1 — auto-detecting color from filter type (ND → black, CPL → white/polariser, colored filters → matching color emoji, following the existing ExifNotes filter emoji vocabulary already documented in the roll CLI vault) is a real v2 idea, not built yet. Section omitted entirely when no filter was used.
+
+**Location line.** Freetext place name, not GPS coordinates — a new Comments-block key (`Location`), not yet in the vault's `Metadata Standard.md`.
+
+**Exposure line's optional focal length.** Automatic from standard EXIF on digital bodies (`FocalLength` tag); on film, only appears if hand-recorded in the Comments block — mainly useful for zoom lenses where the lens name alone doesn't tell you what focal length was actually used for that frame. Omitted for primes at your discretion when tagging.
+
+**Joiners are intentionally inconsistent** across your own real usage (middle dot in most places, a comma in one, "at" as a word joiner in another). v1 default is middle dot (` · `) everywhere, independently configurable per section in `config.default.toml` — not an attempt to force one true joiner. See "Future: per-copy separator choice" below.
+
+**Author/Copyright section** confirmed as `© Artist · Copyright` (symbol style), not the full-sentence "Copyright by ... Do not use without permission" phrasing seen in one draft example. Reads plain standard EXIF `Artist`/`Copyright` tags (IFD0), independent of the Comments-block parse, with config-level fallback defaults (see `[attribution]` in the config) used only when a given JPEG's own tags are empty.
+
+### Missing-value rule (applies to all sections)
+
+If **every** field in a section is empty/absent, the whole line is dropped — no blank lines, no "Lab: —" noise. This is exactly the Metadata Standard's own "omit empty fields" rule, applied consistently on the read side.
+
+If a section has **some but not all** fields (e.g. `Developed by` present, `Temperature`/`Time` absent — self-developed but temp not logged), print what's there, skip the rest, don't leave dangling joiners.
+
+### Future: per-copy separator choice (v2/v3)
+
+Rather than only fixing joiners in `config.toml`, a nicer long-term UX would let you choose the separator at the moment of copying — e.g. a small control in the editable window, or a hotkey cycling `·` / `,` / `-` / space. Not built for v1; noted here so it's not lost. Until it exists, the editable window's free-text box is the practical way to fix up joiner style per photo.
+
+---
+
+## Config file
+
+TOML, embedded via `go:embed` as the shipped default, optionally overridden by `%APPDATA%\contextexif\config.toml` (falls back to the embedded default if that file doesn't exist — so the app works standalone with zero setup, but is fully editable without a rebuild).
+
+See `config.default.toml` in this folder for the concrete draft.
+
+---
+
+## Editable window (the UX Neven confirmed)
+
+- Single window: multiline textbox pre-filled with the formatted block, "Copy" button, "Cancel"/close.
+- Auto-copies to clipboard **on open** as well — so if you just want the default output, click-away/Esc is enough; the edit box is there for the cases where you want to tweak before pasting (add a push/pull note, fix a typo, etc.).
+- "Copy" button re-copies whatever's currently in the textbox (i.e. copies your edits, not the original parse).
+- No other chrome — no menu bar, no settings UI inside the app itself (settings live in `config.toml`, edited directly).
+
+---
+
+## Context menu / invocation rules
+
+- Registered only under `.jpg` / `.jpeg` via `HKCU\Software\Classes\SystemFileAssociations\<ext>\shell\<verb>\command` — per-user, no admin needed, and this alone satisfies "does nothing on other file types" since the verb won't appear at all.
+- `MultiSelectModel = Document` on the verb key → Explorer invokes the exe **once** with all selected paths as separate argv entries, rather than once-per-file. App checks `len(os.Args) != 2` → shows an error dialog ("Select exactly one JPEG.") and exits. This is what gives you "throws an error message on a selection" rather than silently firing N times.
+- `-H=windowsgui` link flag → no console flash.
+- Same binary handles `-install` / `-uninstall` for the registry keys, so it's still one file end to end.
+
+---
+
+## Open questions — status
+
+1. **Scanner field** — resolved. `Scanner` is hardware only (e.g. `"Canon CanoScan 8800F"`); a new `Scanner software` Comments-block key is appended when present (`"Canon CanoScan 8800F + VueScan"`). This key isn't in the vault's `Metadata Standard.md` yet — worth adding there too so a future roll CLI writes it, keeping read/write in sync.
+2. **EI-in-film-line rule** — superseded. Originally planned as `"Ilford HP5+ @<EI>"` when EI present, but the second example batch showed real usage never doubles EI onto the film line (it's already on the Exposure line) — so `@EI` is dropped entirely for v1 and deferred to v2 as an opt-in.
+3. **Author/Copyright defaults** — resolved. Real values: `Artist = "Neven Falica <nfalica@gmail.com>"`, `Copyright = "All rights reserved. Do not use without permission."` These now live as fallback defaults in `config.default.toml` under `[attribution]`, used only when a given JPEG's own EXIF tags are empty. The editable window remains the per-photo override (e.g. stripping the email before sharing somewhere public) — nothing is ever written back to the file.
+4. **Additional sections/fields** — resolved by the second example batch: Lens split to its own line, plus new Filter, Location, and FocalLength (exposure line) sections. See the section table and notes above. Filter color-auto-detection and per-copy separator choice are both explicitly noted as v2/v3, not v1.
