@@ -34,13 +34,13 @@ func TestBlockDropsEmptySections(t *testing.T) {
 	}
 	out := render.Block(cfg, fields)
 
-	if !strings.Contains(out, "Pentax MX") {
-		t.Errorf("camera line missing:\n%s", out)
+	// Locks the resolved emoji/value separator: "emoji: value", not "emoji value".
+	if !strings.Contains(out, "📷: Pentax MX") {
+		t.Errorf("camera line missing or wrong separator (want %q):\n%s", "📷: Pentax MX", out)
 	}
 	if strings.Contains(out, "\n\n") {
 		t.Errorf("blank line leaked into output:\n%q", out)
 	}
-	// Attribution defaults are always present in the default config.
 	for _, line := range strings.Split(out, "\n") {
 		if strings.TrimSpace(line) == "" {
 			t.Errorf("empty line in output:\n%q", out)
@@ -69,16 +69,28 @@ func TestBlockJoinerAndPrefix(t *testing.T) {
 	}
 }
 
-// TestAttributionToggle confirms show_author_copyright suppresses the © line.
+// TestAttributionToggle confirms show_author_copyright suppresses the © line,
+// and that when shown it uses the symbol style ("© Artist · ...") — no colon —
+// per docs/DESIGN.md, unlike the colon-labelled sections.
 func TestAttributionToggle(t *testing.T) {
-	cfg := mustDefault(t)
-	cfg.General.ShowAuthorCopyright = false
 	fields := map[string]string{
 		"Camera":    "Pentax MX",
 		"Artist":    "Someone",
 		"Copyright": "All rights reserved.",
 	}
-	if out := render.Block(cfg, fields); strings.Contains(out, "©") {
+
+	on := mustDefault(t)
+	out := render.Block(on, fields)
+	if !strings.Contains(out, "© Someone · All rights reserved.") {
+		t.Errorf("attribution should render symbol style \"© Someone · ...\":\n%s", out)
+	}
+	if strings.Contains(out, "©:") {
+		t.Errorf("attribution must not use the colon separator:\n%s", out)
+	}
+
+	off := mustDefault(t)
+	off.General.ShowAuthorCopyright = false
+	if out := render.Block(off, fields); strings.Contains(out, "©") {
 		t.Errorf("attribution rendered despite toggle off:\n%s", out)
 	}
 }

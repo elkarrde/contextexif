@@ -75,6 +75,6 @@ GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o contextexif.exe .
 
 After bumping the `exifscalpel` version in `go.mod`, re-run `go mod tidy && go mod vendor` and commit `vendor/`.
 
-## Spec question left open in the scaffold
+## Output format
 
-`internal/render.EmojiSep` is a single space (`📷 Pentax MX`), matching docs/DESIGN.md's section table where emoji and value are adjacent. `docs/examples.txt` uses `": "` (`📷: Pentax MX`). It is a one-constant change; confirm the intended style before polishing output.
+Each labelled line is `emoji + ": " + value` (`📷: Pentax MX`), the `docs/examples.txt` style (`internal/render.EmojiSep`). **Exception:** the attribution line is symbol style — `© Artist · Copyright`, no colon — because `©` is a copyright symbol, not a label; `docs/DESIGN.md` fixes that form. In `render`, the attribution section is detected by its `source = "exif_standard"` (`sepFor`). The joiner *between* a section's values is per-section in `config.default.toml` (middle dot by default).

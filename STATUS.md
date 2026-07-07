@@ -18,5 +18,4 @@
 
 ## Open
 
-- Emoji/value separator: space vs `": "` — see `internal/render.EmojiSep` and CLAUDE.md.
 - No `testdata/` fixture JPEG with a Comments block yet — the UserComment/XPComment decode paths are unit-tested at the parser level but not yet end-to-end on a real file.

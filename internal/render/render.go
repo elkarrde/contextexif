@@ -16,14 +16,26 @@ import (
 	"codeberg.org/elkarrde/contextexif"
 )
 
-// EmojiSep separates a section's emoji from its value(s).
-//
-// NOTE (spec question, one-line change): docs/DESIGN.md's section table shows the
-// emoji and value adjacent, while docs/examples.txt uses "emoji: value". This v1
-// scaffold uses a single space; switch to ": " here if the colon style is
-// confirmed. Not wired to config to avoid inventing a key the handoff config
-// does not define.
-const EmojiSep = " "
+// EmojiSep separates a labelled section's emoji from its value(s): a colon and a
+// space, matching real usage in docs/examples.txt (e.g. "📷: Pentax MX"). This
+// resolves the earlier space-vs-colon question in favour of the colon;
+// docs/DESIGN.md's section table listed the emoji in its own column and never
+// meant them adjacent.
+const EmojiSep = ": "
+
+// symbolSep is used instead of EmojiSep for the attribution line, whose "©" is a
+// copyright symbol prefix, not an emoji label: docs/DESIGN.md fixes that line as
+// "© Artist · Copyright" (symbol style), so it takes a plain space, not a colon.
+const symbolSep = " "
+
+// sepFor returns the emoji/value separator for a section: the symbol-style space
+// for the standard-EXIF attribution line, the colon for every labelled section.
+func sepFor(s contextexif.Section) string {
+	if s.Source == contextexif.SourceExifStandard {
+		return symbolSep
+	}
+	return EmojiSep
+}
 
 // Block renders the full formatted output for the given fields. Sections whose
 // every field is empty are dropped (no blank lines, no dangling joiners); the
@@ -57,5 +69,5 @@ func renderSection(s contextexif.Section, fields map[string]string) (string, boo
 	if len(parts) == 0 {
 		return "", false
 	}
-	return s.Emoji + EmojiSep + strings.Join(parts, s.JoinerOrDefault()), true
+	return s.Emoji + sepFor(s) + strings.Join(parts, s.JoinerOrDefault()), true
 }
