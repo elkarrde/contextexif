@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Command contextexif reads a single JPEG's film-photography metadata, formats
+// it as an emoji-labelled block, and shows it in an editable window that copies
+// to the clipboard. The same binary registers/removes its own Explorer
+// context-menu entry via -install / -uninstall.
+//
+// Invocation contract (DESIGN.md): Explorer is configured with
+// MultiSelectModel=Document, so it launches this exe once with every selected
+// path as a separate argument. Exactly one JPEG path is required; anything else
+// is an error, which is what turns a multi-select into a single error dialog
+// rather than N silent launches.
+package main
+
+import (
+	"fmt"
+	"os"
+	"runtime"
+	"strings"
+
+	"codeberg.org/elkarrde/contextexif"
+	"codeberg.org/elkarrde/contextexif/internal/meta"
+	"codeberg.org/elkarrde/contextexif/internal/render"
+	"codeberg.org/elkarrde/contextexif/internal/shellmenu"
+	"codeberg.org/elkarrde/contextexif/internal/ui"
+)
+
+const version = "0.0.1"
+
+func main() {
+	args := os.Args[1:]
+
+	// Management flags take a single token and never mix with a file path.
+	if len(args) == 1 && looksLikeFlag(args[0]) {
+		os.Exit(runFlag(canonicalFlag(args[0])))
+	}
+
+	// The verb contract: exactly one positional path, nothing flag-like.
+	if len(args) != 1 || looksLikeFlag(args[0]) {
+		ui.ShowError("Select exactly one JPEG.")
+		os.Exit(2)
+	}
+
+	if err := run(args[0]); err != nil {
+		ui.ShowError(err.Error())
+		os.Exit(1)
+	}
+}
+
+// run performs the read-format-present pipeline for a single JPEG path.
+func run(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("cannot read %s: %w", path, err)
+	}
+
+	cfg, err := contextexif.Load()
+	if err != nil {
+		return err
+	}
+
+	fields, err := meta.Resolve(data, cfg)
+	if err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
+	}
+
+	return ui.Present(render.Block(cfg, fields))
+}
+
+// runFlag handles the management verbs and returns a process exit code.
+func runFlag(flag string) int {
+	switch flag {
+	case "-install":
+		return doRegister(shellmenu.Install, "installed")
+	case "-uninstall":
+		return doRegister(shellmenu.Uninstall, "removed")
+	case "-version":
+		fmt.Println(version)
+		return 0
+	case "-help":
+		printHelp()
+		return 0
+	default:
+		printHelp()
+		return 2
+	}
+}
+
+// doRegister runs an Install/Uninstall action and reports the outcome, printing
+// the platform note when registration is not automated here.
+func doRegister(action func() error, done string) int {
+	if err := action(); err != nil {
+		fmt.Fprintf(os.Stderr, "contextexif: %v\n", err)
+		if note := shellmenu.PlatformNote(); note != "" {
+			fmt.Fprintln(os.Stderr, "\n"+note)
+		}
+		return 1
+	}
+	fmt.Printf("contextexif: context menu %s.\n", done)
+	return 0
+}
+
+// looksLikeFlag reports whether a token is an option rather than a file path.
+// GNU "--install", short "-install", and Windows "/install" are all recognised;
+// a real POSIX path with multiple slashes (e.g. /home/x/a.jpg) is not.
+func looksLikeFlag(s string) bool {
+	if strings.HasPrefix(s, "-") {
+		return true
+	}
+	return strings.HasPrefix(s, "/") && strings.Count(s, "/") == 1
+}
+
+// canonicalFlag normalises any accepted style ("--install", "-install",
+// "/install") to the internal "-install" form dispatched by runFlag. Acceptance
+// is platform-independent; only the help text (flagPrefix) is platform-native.
+func canonicalFlag(s string) string {
+	s = strings.TrimLeft(s, "-/")
+	return "-" + strings.ToLower(s)
+}
+
+// flagPrefix returns the flag style native to the host platform, for help text
+// only — "/" on Windows, "--" elsewhere. All styles are accepted regardless
+// (see canonicalFlag); this just prints the form a user of that platform
+// expects. Mirrors the sibling tidy-exif/lapis convention.
+func flagPrefix() string {
+	if runtime.GOOS == "windows" {
+		return "/"
+	}
+	return "--"
+}
+
+func printHelp() {
+	fmt.Printf(`contextexif — copy a JPEG's film-photography metadata to the clipboard.
+
+Usage:
+  contextexif <file.jpg>   read metadata, show the editable window, copy to clipboard
+  contextexif %[1]sinstall     register the file-manager context-menu entry
+  contextexif %[1]suninstall   remove the context-menu entry
+  contextexif %[1]sversion     print version
+  contextexif %[1]shelp        print this help
+
+Configuration: edit the file at the OS config path (see OverridePath) to
+override the embedded default; no rebuild needed.
+`, flagPrefix())
+}

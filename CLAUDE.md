@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project status: scaffolded; portable core works, platform delivery is stubbed
+
+The Go project is scaffolded and builds for both host and Windows. The **parse/format core is real and tested**; the **Windows-only delivery layer (context-menu registry + native window) is stubbed** behind build tags. See `STATUS.md` for the real-vs-stub breakdown. What remains for v1: the Win32 editable window + clipboard (`internal/ui/present_windows.go`), the HKCU registration (`internal/shellmenu/register_windows.go`), and the numeric EXIF fallbacks (`resolveExifFallback` in `internal/meta/resolve.go`).
+
+The design intent lives in three handoff docs — read them before changing behavior, as they cross-reference each other:
+
+- `DESIGN.md` — the feature spec and the *why* behind every decision (parse fallbacks, section rules, Windows invocation contract, open questions and their resolutions).
+- `config.default.toml` — the concrete section configuration, embedded via `go:embed` (`embed.go`). It is a working artifact: the exact keys, emoji, field lists, joiners, and `source`/`label_prefix`/`order` attributes here *are* the rendering behavior. It is decoded by `config.go` in the root package.
+- `examples.txt` — real-world reference output (Neven's actual usage), the informal variety the formatter standardizes.
+
+## What is being built
+
+A single Go binary for **Windows only**: a right-click Explorer context-menu action on `.jpg`/`.jpeg` files that reads a photo's film-photography metadata, formats it as an emoji-labelled text block, and shows it in a small editable window that auto-copies to the clipboard.
+
+End-to-end flow: Explorer invokes the exe with one JPEG path → parse metadata → render sections per config → show editable window (copies to clipboard **on open**; the edit box is for optional tweaks; "Copy" re-copies the edited text). Nothing is ever written back to the image file.
+
+The same binary self-registers: `-install` / `-uninstall` write the `HKCU` registry keys. No installer, no admin.
+
+## Architecture that spans multiple files
+
+**The parse contract (first hit wins, per field).** This is the core logic and lives split between `DESIGN.md` §"Data source" and the section `fields` in the config:
+1. The **Comments block** — a `Key: Value`-per-line block read from `Exif.Photo.UserComment` (primary), falling back to `Exif.Image.XPComment` (Windows mirror) if UserComment is absent/unreadable. This is the designed, structured source.
+2. **Standard EXIF tags**, only when `enable_exif_fallback` and only for the few fields that map (Camera→IFD0 Model, Lens→ExifIFD LensModel, Exposure/Aperture/EI→ExposureTime/FNumber/ISOSpeedRatings).
+3. `ImageDescription` / `Xmp.dc.description` as a last resort — display only, used only to avoid an empty camera line, never to populate film/lab/scanner.
+
+**Config-driven sections, not hardcoded.** Sections are `[[section]]` tables in `config.default.toml`, embedded via `go:embed` and overridable at `%APPDATA%\contextexif\config.toml` (fall back to the embedded default if that file is absent — the app must work standalone with zero setup). Each section renders its present `fields` joined by its `joiner`, in `order`. The `attribution` section is special: `source = "exif_standard"` means it reads IFD0 `Artist`/`Copyright` directly (independent of the Comments-block parse), with `[attribution]` defaults used only when the JPEG's own tags are empty.
+
+**Missing-value rule (applied everywhere).** If *every* field in a section is empty, drop the whole line — no blank lines, no `Lab: —` placeholders. If *some* fields are present, render those and skip the rest with no dangling joiners.
+
+**Windows invocation contract (easy to get wrong).** Detailed in `DESIGN.md` §"Context menu / invocation rules":
+- Register per-user under `HKCU\Software\Classes\SystemFileAssociations\<ext>\shell\<verb>\command` — this alone makes the verb absent on non-JPEG types.
+- Set `MultiSelectModel = Document` so Explorer invokes the exe **once** with all selected paths as separate argv entries. The app must require exactly one: `len(os.Args) != 2` → show an error dialog ("Select exactly one JPEG.") and exit.
+- Build/link with `-H=windowsgui` so there is no console flash.
+
+## The shared-format constraint
+
+contextexif is the **reader** half of a metadata format shared with a not-yet-built "roll CLI" **writer**. The format spec ("Metadata Standard.md") lives in an external vault (`Dev Docs/roll CLI/`), *not* in this repo — do not invent a second format. Some keys used here (`Scanner software`, `Location`, film-side `FocalLength`) are not yet in that standard; both `DESIGN.md` and the config header flag them for adding upstream. Keep the reader aligned to that standard's key vocabulary.
+
+## Scope discipline (v1 vs later)
+
+`DESIGN.md` and the config explicitly defer several ideas — do not build them for v1 unless asked:
+- Filter-color emoji auto-detection (ND→⚫ etc.) — v2.
+- `@EI` suffix on the film line — v2 (EI already appears on the exposure line).
+- Per-copy separator choice (pick the joiner at copy time) — v2/v3; for now joiners are fixed per-section in config.
+
+## Module, layout, and build
+
+Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel` / `tidy-exif` / `lapis` and following their conventions: the shared metadata engine is `codeberg.org/elkarrde/exifscalpel` (its `jpeg` + `exif` packages), every `.go` file carries the `SPDX-License-Identifier: MPL-2.0` + Exhibit A header, and the project is **MPL-2.0**. `vendor/` is committed so builds are offline and the shipped binary stays one self-contained file (no cgo, no run-time deps).
+
+```
+config.default.toml          canonical config, embedded via embed.go
+config.go                    root pkg: Config/Section model + Load (override → OverridePath → embedded default)
+cmd/contextexif/main.go      entry: argv contract, -install/-uninstall/-version dispatch, read→resolve→render→present
+internal/meta/               parse contract: comments.go (Comments-block + UserComment/XPComment decode),
+                             resolve.go (field precedence, EXIF fallback, attribution)
+internal/render/             config-driven section renderer (pure; missing-value rule lives here)
+internal/shellmenu/          context-menu registration — register_windows.go (real target) / register_other.go (stub + note)
+internal/ui/                 the editable window — present_windows.go (real target) / present_other.go (stdout dev fallback)
+```
+
+The `_windows.go` / `_other.go` build-tag split (borrowed from `lapis/internal/timestamp`) is deliberate: the parse/format core is cross-platform, only registration + window + clipboard are Windows-specific. On non-Windows, `ui.Present` prints the block to stdout so the core is runnable during development.
+
+```sh
+GOPROXY=off go build ./...            # host build, offline from vendor/
+GOPROXY=off go test ./...             # tests (config, render, comments parse)
+go vet ./...
+GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o contextexif.exe ./cmd/contextexif   # the shipped binary; -H=windowsgui = no console flash
+```
+
+After bumping the `exifscalpel` version in `go.mod`, re-run `go mod tidy && go mod vendor` and commit `vendor/`.
+
+## Spec question left open in the scaffold
+
+`internal/render.EmojiSep` is a single space (`📷 Pentax MX`), matching DESIGN.md's section table where emoji and value are adjacent. `examples.txt` uses `": "` (`📷: Pentax MX`). It is a one-constant change; confirm the intended style before polishing output.

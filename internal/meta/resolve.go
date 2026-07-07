@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package meta
+
+import (
+	"bytes"
+
+	"codeberg.org/elkarrde/contextexif"
+	"codeberg.org/elkarrde/exifscalpel/exif"
+	"codeberg.org/elkarrde/exifscalpel/jpeg"
+)
+
+// Standard EXIF fallback tags (layer 2 of the parse contract). IFD0 tags are
+// read via exif.ReadValue; Exif sub-IFD tags via exif.Data.Find.
+const (
+	tagModel     uint16 = 0x0110 // IFD0 Model            -> Camera
+	tagArtist    uint16 = 0x013B // IFD0 Artist           -> Artist
+	tagCopyright uint16 = 0x8298 // IFD0 Copyright        -> Copyright
+	tagLensModel uint16 = 0xA434 // Exif sub-IFD LensModel -> Lens
+
+	// Numeric fallbacks, deferred in this scaffold — see resolveExifFallback.
+	tagExposureTime uint16 = 0x829A // RATIONAL  -> Exposure
+	tagFNumber      uint16 = 0x829D // RATIONAL  -> Aperture
+	tagISOSpeed     uint16 = 0x8827 // SHORT     -> EI
+	tagFocalLength  uint16 = 0x920A // RATIONAL  -> FocalLength
+)
+
+// Resolve applies the parse contract to a JPEG's bytes and returns the field
+// map the renderer consumes. Precedence per field: Comments block, then
+// standard EXIF (when enabled). Artist/Copyright are read from IFD0 directly
+// (the exif_standard source), with the config's attribution fallbacks.
+//
+// A file with no EXIF segment is not an error: it yields only the attribution
+// fallbacks. Absent fields are simply left out — the renderer drops empty lines.
+func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
+	fields := map[string]string{}
+
+	d, payload, err := parseEXIF(data)
+	if err != nil {
+		return nil, err
+	}
+
+	// Layer 1: the Comments block (structured, primary).
+	if d != nil {
+		for k, v := range ParseCommentsBlock(commentsText(d)) {
+			fields[k] = v
+		}
+	}
+
+	// Layer 2: standard EXIF tags for anything still empty.
+	if cfg.General.EnableExifFallback && d != nil {
+		resolveExifFallback(fields, d, payload)
+	}
+
+	// Attribution: standard IFD0 tags, with configured fallbacks.
+	fields["Artist"] = firstNonEmpty(readIFD0(payload, tagArtist), cfg.Attribution.DefaultArtist)
+	fields["Copyright"] = firstNonEmpty(readIFD0(payload, tagCopyright), cfg.Attribution.DefaultCopyright)
+
+	return fields, nil
+}
+
+// resolveExifFallback fills empty fields from standard EXIF tags.
+func resolveExifFallback(fields map[string]string, d *exif.Data, payload []byte) {
+	setIfEmpty(fields, "Camera", readIFD0(payload, tagModel))
+	setIfEmpty(fields, "Lens", asciiEntry(d, exif.ExifIFD, tagLensModel))
+
+	// TODO(v1): numeric fallbacks need TIFF value formatting, not just a string
+	// read: ExposureTime/FNumber/FocalLength are RATIONAL (num/den -> "1/125",
+	// "ƒ/7.1"), ISOSpeedRatings is SHORT. Decode exif.Data.Find(ExifIFD, tag)
+	// entries by Type/ByteOrder and format per the DESIGN exposure examples.
+	_ = tagExposureTime
+	_ = tagFNumber
+	_ = tagISOSpeed
+	_ = tagFocalLength
+}
+
+// parseEXIF returns the parsed EXIF Data and the raw APP1 payload (needed for
+// exif.ReadValue on IFD0 tags). Both are nil when the JPEG carries no EXIF.
+func parseEXIF(data []byte) (*exif.Data, []byte, error) {
+	segs, _, err := jpeg.Parse(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, s := range segs {
+		if jpeg.IsEXIF(s) {
+			d, err := exif.Parse(s.Data)
+			if err != nil {
+				return nil, nil, err
+			}
+			return d, s.Data, nil
+		}
+	}
+	return nil, nil, nil
+}
+
+// readIFD0 reads a string-valued IFD0 tag, tolerating a nil payload.
+func readIFD0(payload []byte, tag uint16) string {
+	if payload == nil {
+		return ""
+	}
+	return exif.ReadValue(payload, tag)
+}
+
+// asciiEntry reads an ASCII-typed sub-IFD tag (e.g. LensModel) via Find, since
+// exif.ReadValue only serves IFD0.
+func asciiEntry(d *exif.Data, ifd exif.IFDID, tag uint16) string {
+	e, ok := d.Find(ifd, tag)
+	if !ok {
+		return ""
+	}
+	return string(trimTrailingNUL(e.Value))
+}
+
+func setIfEmpty(m map[string]string, key, val string) {
+	if val == "" {
+		return
+	}
+	if _, ok := m[key]; !ok || m[key] == "" {
+		m[key] = val
+	}
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
