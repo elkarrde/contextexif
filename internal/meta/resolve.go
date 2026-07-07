@@ -32,9 +32,10 @@ const (
 )
 
 // Resolve applies the parse contract to a JPEG's bytes and returns the field
-// map the renderer consumes. Precedence per field: Comments block, then
-// standard EXIF (when enabled). Artist/Copyright are read from IFD0 directly
-// (the exif_standard source), with the config's attribution fallbacks.
+// map the renderer consumes. Precedence per field, first hit wins: XMP
+// AnalogExif, then the EXIF Comments block, then standard EXIF (when enabled).
+// Artist/Copyright are read from IFD0 directly (the exif_standard source), with
+// the config's attribution fallbacks.
 //
 // A file with no EXIF segment is not an error: it yields only the attribution
 // fallbacks. Absent fields are simply left out — the renderer drops empty lines.
@@ -46,12 +47,19 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 		return nil, err
 	}
 
-	// Layer 1: the Comments block (structured, primary). normalizeComments maps
-	// the ExifNotes vocabulary onto canonical keys and cleans value artifacts;
-	// roll-CLI-standard keys pass through unchanged.
+	// Layer 1a: XMP AnalogExif — the preferred structured source. Cleaner and
+	// richer than the EXIF Comments block, and on scans the lens and scanner
+	// software often live only here. Written first so it wins per field.
+	for k, v := range xmpFields(data) {
+		fields[k] = v
+	}
+
+	// Layer 1b: the EXIF Comments block, filling only fields XMP did not supply.
+	// normalizeComments maps the ExifNotes vocabulary onto canonical keys and
+	// cleans value artifacts; roll-CLI-standard keys pass through unchanged.
 	if d != nil {
 		for k, v := range normalizeComments(ParseCommentsBlock(commentsText(d))) {
-			fields[k] = v
+			setIfEmpty(fields, k, v)
 		}
 	}
 

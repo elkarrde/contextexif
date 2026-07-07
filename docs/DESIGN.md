@@ -41,7 +41,7 @@ Known key vocabulary (from Metadata Standard): `Camera`, `Lens`, `Film`, `Proces
 1. Comments block key (above) — the designed, structured source. Two vocabularies are accepted here: the roll CLI Metadata Standard keys, and the **ExifNotes / AnalogExif** app's labels, normalised onto the standard (see "ExifNotes / AnalogExif interop" below). This is because roll CLI does not exist yet, so ExifNotes is how the existing library — the majority of scanned frames — is actually tagged.
 2. Standard EXIF tags, for photos that were never tagged by roll CLI (e.g. straight off a scanner, no manual tagging yet):
    - Camera → IFD0 `Make` (0x010F) + `Model` (0x0110), combined. The maker's first word is prefixed only when the model does not already name it: `Horizon` + `202` → `Horizon 202`; `PENTAX` + `PENTAX K-5` stays `PENTAX K-5`; `NIKON CORPORATION` + `NIKON D800` stays `NIKON D800`. A bare model with no `Make` is used as-is.
-   - Lens → ExifIFD `LensModel` (0xA434), if the body/lens actually reports it (rare on manual/adapted film lenses). **On scans the lens is usually only in XMP, not EXIF** — see interop section; reading it there is the recommended next step.
+   - Lens → ExifIFD `LensModel` (0xA434), if the body/lens actually reports it (rare on manual/adapted film lenses). **On scans the lens is usually only in XMP, not EXIF** — see interop section; the XMP lens (`XMP-aux:Lens` / `XMP-microsoft:LensModel`) is read and preferred over this EXIF tag.
    - Exposure/Aperture/EI → ExifIFD `ExposureTime` (0x829A), `FNumber` (0x829D), `ISOSpeedRatings` (0x8827)
 3. `Exif.Image.ImageDescription` / `Xmp.dc.description` short caption, as a last resort — only useful for display, not reliably parseable into separate camera/lens/film (it's a single `·`-joined string per the Metadata Standard's "Description" field). Used only to avoid showing a totally empty camera line; never used to populate film/lab/scanner.
 
@@ -71,7 +71,7 @@ ExifNotes/AnalogExif writes the *same* film data to **two** representations:
 
 Every value is cleaned of the trailing-period artifact, keeping internal periods (`0.25x`, `f/1.4`).
 
-**Status:** the EXIF text-block path is built and covers film/lab/scanner. Reading the **XMP `AnalogExif` namespace** (and `XMP-aux:Lens`) is the recommended next step — it is cleaner, avoids the trailing-period cleanup, and is the *only* place the lens and scanner software live on scans. It supersedes layer 3's "XMP as display-only last resort" for these structured fields. Prefer XMP AnalogExif over the text block when both are present.
+**Status:** built. Both paths ship. The **XMP `AnalogExif` namespace** (plus `XMP-aux:Lens` / `XMP-microsoft:LensModel`) is read first and preferred per field, then the EXIF text block fills gaps, then standard EXIF (`internal/meta/xmp.go` → `meta.Resolve`). XMP is cleaner (no trailing-period cleanup) and is the *only* place the lens and scanner software live on scans, so it supersedes layer 3's "XMP as display-only last resort" for these structured fields. Verified end-to-end across the scanned library; e.g. `Scan-260309-0008` gains `🔭 Tokina SZ-X 80-200mm F4.5-5.6` (XMP lens, over a stale EXIF tag) and `🔬 Plustek OpticFilm 8100 + VueScan x64 9.5.60`.
 
 ---
 

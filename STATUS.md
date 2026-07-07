@@ -9,6 +9,7 @@
 - **Comments-block parse** (`internal/meta/comments.go`) — `Key: Value` parsing (first-colon split, trailer ignored); UserComment decode with 8-byte charset header (ASCII/UNICODE), XPComment UTF-16LE decode. Parser tested.
 - **Parse contract wiring** (`internal/meta/resolve.go`) — Comments block → standard EXIF fallback → attribution, on top of `exifscalpel` jpeg/exif. String fallbacks work end-to-end: Camera←`Make`+`Model` combined (`combineMakeModel`, e.g. `Horizon 202`), Lens←`LensModel`, Artist/Copyright←IFD0.
 - **ExifNotes normalization** (`internal/meta/exifnotes.go`) — maps the ExifNotes app's Comments-block vocabulary onto the canonical roll-CLI keys (1:1 aliases + composed Film/Developer/Scanner) and strips trailing-period artifacts; standard keys pass through untouched. Validated end-to-end on `masterdata/testdata` (all 29 photos, no crashes) and unit-tested against a verbatim real ExifNotes block.
+- **XMP AnalogExif reading** (`internal/meta/xmp.go`) — reads the structured AnalogExif copy (plus `aux:Lens` / `MicrosoftPhoto:LensModel`) from the XMP APP1 segment via `exifscalpel` `xmp.ReadProperties`, composing Film/Developer/Scanner with the same helpers as the text-block path. Wired into `meta.Resolve` as the **preferred** source: XMP AnalogExif → EXIF Comments block → standard EXIF, first hit per field. This is where the lens and scanner-software live on scans. Unit-tested (`xmp_test.go`) and validated end-to-end across `masterdata/testdata` (30 files, no crashes).
 - **Entry point** (`cmd/contextexif`) — argv contract (exactly one JPEG else error+exit 2), `install`/`uninstall`/`version`/`help`. Flag acceptance is universal (`--flag`, `-flag`, Windows `/flag` all normalise), while help prints the platform-native style (`--` off Windows, `/` on Windows) via `flagPrefix`. Tested.
 
 ## Stubbed (compiles, returns "not implemented"; docs point the way)
@@ -19,21 +20,9 @@
 
 ## Open
 
-- Comments-block reading is validated end-to-end via the CLI on `masterdata/testdata` (a sibling repo, not committed here) and unit-tested against a verbatim real ExifNotes block; a small committed `testdata/` fixture for `go test` would still be worth adding.
-## In progress — XMP AnalogExif reading (resume here)
+- Comments-block and XMP reading are validated end-to-end via the CLI on `masterdata/testdata` (a sibling repo, not committed here) and unit-tested (verbatim ExifNotes block; synthetic AnalogExif property sets); a small committed `testdata/` fixture exercising the full JPEG→XMP path in `go test` would still be worth adding.
+- **`exifscalpel` v0.3.0 is committed + tagged locally in `../exifscalpel` but NOT pushed** to the proxy. contextexif consumes it through a `replace => ../exifscalpel` in `go.mod` with the tree vendored (offline builds still work). Drop that `replace` once v0.3.0 is pushed.
 
-**Confirmed decision:** read the XMP `AnalogExif` namespace as the *preferred* ExifNotes source — it's cleaner and richer than the EXIF `UserComment` text block, and the **lens + scanner software live ONLY in XMP** on scans. High priority: most of the scanned library is tagged this way.
+## Done — XMP AnalogExif reading (preferred source)
 
-**Done (this session):** `exifscalpel` **v0.3.0** (committed + tagged locally in `../exifscalpel`, **not pushed**) adds the generic primitive `xmp.ReadProperties(payload, []xmp.Property{Namespace, Name}) (map[Property]string, error)` — reads scalar XMP props by namespace URI + local name, both attribute and element form. Unit-tested.
-
-**Resume steps, in order:**
-1. **Point contextexif at v0.3.0.** In `go.mod`: bump `require codeberg.org/elkarrde/exifscalpel v0.3.0` and add `replace codeberg.org/elkarrde/exifscalpel => ../exifscalpel` (local bridge until v0.3.0 is pushed to the proxy; drop the replace then). Run `GOFLAGS=-mod=mod go mod tidy && go mod vendor`; confirm `vendor/codeberg.org/elkarrde/exifscalpel/xmp/read.go` exists and `GOPROXY=off go build ./...` passes.
-2. **Add `internal/meta/xmp.go`.** Get the XMP APP1 segment (extend `parseEXIF` or add `xmpSegment(data)` walking `jpeg.Parse` for `jpeg.IsXMP`). Call `xmp.ReadProperties` for:
-   - AnalogExif `http://analogexif.sourceforge.net/ns/`: `FilmMaker`, `Film`, `FilmAlias`, `Developer`, `DeveloperDilution`, `DevelopTime`, `ScannerMaker`, `Scanner`, `ScannerSoftware`, `Filter`
-   - Lens: `aux` `http://ns.adobe.com/exif/1.0/aux/` → `Lens`; `MicrosoftPhoto` `http://ns.microsoft.com/photo/1.0/` → `LensModel`
-   Map to canonical fields, composing Film/Developer/Scanner like `exifnotes.go` but from the clean XMP names (no trailing-period cleanup needed). Add `Scanner software` ← `ScannerSoftware`.
-3. **Wire into `meta.Resolve`** with precedence: **XMP AnalogExif → EXIF UserComment text block (`normalizeComments`) → standard EXIF fallback.** Prefer XMP lens over EXIF `LensModel`.
-4. **Expected result** on `Scan-260309-0008`: adds `🔭: Tokina SZ-X 80-200mm F4.5-5.6`, and scanner becomes `🔬: Plustek OpticFilm 8100 + VueScan x64 9.5.60` (the config scanner section joins `Scanner` + `Scanner software` with ` + `).
-5. **Verify + document.** Tests + real run across `../masterdata/testdata`; update `docs/DESIGN.md` interop "Status" line (→ built), this file, and CLAUDE.md; commit.
-
-Best test files: `Scan-260309-0008` (full film/lab/scanner + XMP lens), `K5__8197` (Filter), `Scan-230816-0008` (XMP-only lens, empty UserComment). exiftool is installed for cross-checking.
+Shipped. `exifscalpel` v0.3.0 added `xmp.ReadProperties(payload, []xmp.Property) (map[Property]string, error)` (scalar XMP props by namespace URI + local name, attribute and element form). `internal/meta/xmp.go` reads the AnalogExif schema (`FilmMaker`/`Film`/`FilmAlias`, `Developer`/`DeveloperDilution`, `DevelopTime`, `ScannerMaker`/`Scanner`/`ScannerSoftware`, `Filter`) plus the lens (`aux:Lens`, `MicrosoftPhoto:LensModel`), composes Film/Developer/Scanner with the shared helpers, and `meta.Resolve` applies it ahead of the text block: **XMP AnalogExif → EXIF Comments block → standard EXIF**, first hit per field. Verified on the reference frames — `Scan-260309-0008` → `🔭: Tokina SZ-X 80-200mm F4.5-5.6` + `🔬: Plustek OpticFilm 8100 + VueScan x64 9.5.60`; `Scan-230816-0008` surfaces its XMP-only lens; `K5__8197` its `Filter` — and no crashes across all 30 testdata files.

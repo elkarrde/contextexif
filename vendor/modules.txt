@@ -1,8 +1,10 @@
-# codeberg.org/elkarrde/exifscalpel v0.2.0
+# codeberg.org/elkarrde/exifscalpel v0.3.0 => ../exifscalpel
 ## explicit; go 1.22
 codeberg.org/elkarrde/exifscalpel/exif
 codeberg.org/elkarrde/exifscalpel/jpeg
+codeberg.org/elkarrde/exifscalpel/xmp
 # github.com/BurntSushi/toml v0.4.1
 ## explicit; go 1.16
 github.com/BurntSushi/toml
 github.com/BurntSushi/toml/internal
+# codeberg.org/elkarrde/exifscalpel => ../exifscalpel
