@@ -38,14 +38,40 @@ Known key vocabulary (from Metadata Standard): `Camera`, `Lens`, `Film`, `Proces
 
 ### Fallback layers (in order, first hit wins per field)
 
-1. Comments block key (above) — the designed, structured source.
+1. Comments block key (above) — the designed, structured source. Two vocabularies are accepted here: the roll CLI Metadata Standard keys, and the **ExifNotes / AnalogExif** app's labels, normalised onto the standard (see "ExifNotes / AnalogExif interop" below). This is because roll CLI does not exist yet, so ExifNotes is how the existing library — the majority of scanned frames — is actually tagged.
 2. Standard EXIF tags, for photos that were never tagged by roll CLI (e.g. straight off a scanner, no manual tagging yet):
-   - Camera → IFD0 `Model` (0x0110)
-   - Lens → ExifIFD `LensModel` (0xA434), if the body/lens actually reports it (rare on manual/adapted film lenses)
+   - Camera → IFD0 `Make` (0x010F) + `Model` (0x0110), combined. The maker's first word is prefixed only when the model does not already name it: `Horizon` + `202` → `Horizon 202`; `PENTAX` + `PENTAX K-5` stays `PENTAX K-5`; `NIKON CORPORATION` + `NIKON D800` stays `NIKON D800`. A bare model with no `Make` is used as-is.
+   - Lens → ExifIFD `LensModel` (0xA434), if the body/lens actually reports it (rare on manual/adapted film lenses). **On scans the lens is usually only in XMP, not EXIF** — see interop section; reading it there is the recommended next step.
    - Exposure/Aperture/EI → ExifIFD `ExposureTime` (0x829A), `FNumber` (0x829D), `ISOSpeedRatings` (0x8827)
 3. `Exif.Image.ImageDescription` / `Xmp.dc.description` short caption, as a last resort — only useful for display, not reliably parseable into separate camera/lens/film (it's a single `·`-joined string per the Metadata Standard's "Description" field). Used only to avoid showing a totally empty camera line; never used to populate film/lab/scanner.
 
 If a field resolves at none of these layers, it's simply absent — see "missing value rule" below.
+
+### ExifNotes / AnalogExif interop
+
+roll CLI is not built yet, so today the structured film metadata that actually exists on disk was written by **ExifNotes** (and the older **AnalogExif**). The tool reads it, mapping that vocabulary onto the roll CLI standard so the same renderer serves both. Confirmed against real scans; the majority of the scanned library is tagged this way, so this is high-priority, not a nicety.
+
+ExifNotes/AnalogExif writes the *same* film data to **two** representations:
+
+- **EXIF `UserComment` / `XPComment`** — a flat text block, e.g. `Photo information: · Film manufacturer: KosmoFoto. · Film name: Mono. · Developer: Adonal. · Developer dilution: 1+50. · …`. This is what the reader parses today. It is lossy: every value carries a trailing `.` artifact, and it omits the lens and scanner software entirely.
+- **XMP `AnalogExif` namespace** — the *structured, clean, richer* form: `AnalogExif:FilmMaker`, `AnalogExif:Film`, `AnalogExif:FilmAlias`, `AnalogExif:Developer`, `AnalogExif:DeveloperDilution`, `AnalogExif:DevelopTime`, `AnalogExif:ScannerMaker`, `AnalogExif:Scanner`, `AnalogExif:ScannerSoftware`, `AnalogExif:Filter`, `AnalogExif:ExposureNumber`, … plus the **lens** in `XMP-aux:Lens` / `XMP-microsoft:LensModel`.
+
+**Vocabulary mapping (ExifNotes → roll CLI standard field):**
+
+| ExifNotes label | XMP-AnalogExif | → standard field | note |
+|---|---|---|---|
+| `Film manufacturer` + `Film name` (+ `Alias`) | `FilmMaker` + `Film` (+ `FilmAlias`) | `Film` | composed: `KosmoFoto Mono (Foma Fomapan)` |
+| `Developer` + `Developer dilution` | `Developer` + `DeveloperDilution` | `Developer` | composed: `Adonal 1+50` |
+| `Developing time` | `DevelopTime` | `Time` | |
+| `Scanner manufacturer` + `Scanner model` | `ScannerMaker` + `Scanner` | `Scanner` | composed, maker de-duplicated |
+| — | `ScannerSoftware` | `Scanner software` | **XMP only**, not in the text block |
+| `Filter(s) used` | `Filter` | `Filter` | |
+| (lens) | `XMP-aux:Lens` / `XMP-microsoft:LensModel` | `Lens` | **XMP only** on most scans |
+| `Process`, `Developer maker`, `Exposure number` | `DevelopProcess`, `DeveloperMaker`, `ExposureNumber` | — | no section; ignored for now |
+
+Every value is cleaned of the trailing-period artifact, keeping internal periods (`0.25x`, `f/1.4`).
+
+**Status:** the EXIF text-block path is built and covers film/lab/scanner. Reading the **XMP `AnalogExif` namespace** (and `XMP-aux:Lens`) is the recommended next step — it is cleaner, avoids the trailing-period cleanup, and is the *only* place the lens and scanner software live on scans. It supersedes layer 3's "XMP as display-only last resort" for these structured fields. Prefer XMP AnalogExif over the text block when both are present.
 
 ---
 

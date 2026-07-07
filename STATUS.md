@@ -20,4 +20,20 @@
 ## Open
 
 - Comments-block reading is validated end-to-end via the CLI on `masterdata/testdata` (a sibling repo, not committed here) and unit-tested against a verbatim real ExifNotes block; a small committed `testdata/` fixture for `go test` would still be worth adding.
-- Lens data that lives only in XMP (some scans) is not read — the reader is EXIF-only per DESIGN. Revisit if XMP lens/film coverage matters.
+## In progress — XMP AnalogExif reading (resume here)
+
+**Confirmed decision:** read the XMP `AnalogExif` namespace as the *preferred* ExifNotes source — it's cleaner and richer than the EXIF `UserComment` text block, and the **lens + scanner software live ONLY in XMP** on scans. High priority: most of the scanned library is tagged this way.
+
+**Done (this session):** `exifscalpel` **v0.3.0** (committed + tagged locally in `../exifscalpel`, **not pushed**) adds the generic primitive `xmp.ReadProperties(payload, []xmp.Property{Namespace, Name}) (map[Property]string, error)` — reads scalar XMP props by namespace URI + local name, both attribute and element form. Unit-tested.
+
+**Resume steps, in order:**
+1. **Point contextexif at v0.3.0.** In `go.mod`: bump `require codeberg.org/elkarrde/exifscalpel v0.3.0` and add `replace codeberg.org/elkarrde/exifscalpel => ../exifscalpel` (local bridge until v0.3.0 is pushed to the proxy; drop the replace then). Run `GOFLAGS=-mod=mod go mod tidy && go mod vendor`; confirm `vendor/codeberg.org/elkarrde/exifscalpel/xmp/read.go` exists and `GOPROXY=off go build ./...` passes.
+2. **Add `internal/meta/xmp.go`.** Get the XMP APP1 segment (extend `parseEXIF` or add `xmpSegment(data)` walking `jpeg.Parse` for `jpeg.IsXMP`). Call `xmp.ReadProperties` for:
+   - AnalogExif `http://analogexif.sourceforge.net/ns/`: `FilmMaker`, `Film`, `FilmAlias`, `Developer`, `DeveloperDilution`, `DevelopTime`, `ScannerMaker`, `Scanner`, `ScannerSoftware`, `Filter`
+   - Lens: `aux` `http://ns.adobe.com/exif/1.0/aux/` → `Lens`; `MicrosoftPhoto` `http://ns.microsoft.com/photo/1.0/` → `LensModel`
+   Map to canonical fields, composing Film/Developer/Scanner like `exifnotes.go` but from the clean XMP names (no trailing-period cleanup needed). Add `Scanner software` ← `ScannerSoftware`.
+3. **Wire into `meta.Resolve`** with precedence: **XMP AnalogExif → EXIF UserComment text block (`normalizeComments`) → standard EXIF fallback.** Prefer XMP lens over EXIF `LensModel`.
+4. **Expected result** on `Scan-260309-0008`: adds `🔭: Tokina SZ-X 80-200mm F4.5-5.6`, and scanner becomes `🔬: Plustek OpticFilm 8100 + VueScan x64 9.5.60` (the config scanner section joins `Scanner` + `Scanner software` with ` + `).
+5. **Verify + document.** Tests + real run across `../masterdata/testdata`; update `docs/DESIGN.md` interop "Status" line (→ built), this file, and CLAUDE.md; commit.
+
+Best test files: `Scan-260309-0008` (full film/lab/scanner + XMP lens), `K5__8197` (Filter), `Scan-230816-0008` (XMP-only lens, empty UserComment). exiftool is installed for cross-checking.
