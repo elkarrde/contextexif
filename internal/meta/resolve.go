@@ -8,6 +8,7 @@ package meta
 
 import (
 	"bytes"
+	"strings"
 
 	"codeberg.org/elkarrde/contextexif"
 	"codeberg.org/elkarrde/exifscalpel/exif"
@@ -17,6 +18,7 @@ import (
 // Standard EXIF fallback tags (layer 2 of the parse contract). IFD0 tags are
 // read via exif.ReadValue; Exif sub-IFD tags via exif.Data.Find.
 const (
+	tagMake      uint16 = 0x010F // IFD0 Make             -> Camera (brand prefix)
 	tagModel     uint16 = 0x0110 // IFD0 Model            -> Camera
 	tagArtist    uint16 = 0x013B // IFD0 Artist           -> Artist
 	tagCopyright uint16 = 0x8298 // IFD0 Copyright        -> Copyright
@@ -44,9 +46,11 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 		return nil, err
 	}
 
-	// Layer 1: the Comments block (structured, primary).
+	// Layer 1: the Comments block (structured, primary). normalizeComments maps
+	// the ExifNotes vocabulary onto canonical keys and cleans value artifacts;
+	// roll-CLI-standard keys pass through unchanged.
 	if d != nil {
-		for k, v := range ParseCommentsBlock(commentsText(d)) {
+		for k, v := range normalizeComments(ParseCommentsBlock(commentsText(d))) {
 			fields[k] = v
 		}
 	}
@@ -65,7 +69,7 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 
 // resolveExifFallback fills empty fields from standard EXIF tags.
 func resolveExifFallback(fields map[string]string, d *exif.Data, payload []byte) {
-	setIfEmpty(fields, "Camera", readIFD0(payload, tagModel))
+	setIfEmpty(fields, "Camera", cameraName(payload))
 	setIfEmpty(fields, "Lens", asciiEntry(d, exif.ExifIFD, tagLensModel))
 
 	// TODO(v1): numeric fallbacks need TIFF value formatting, not just a string
@@ -95,6 +99,32 @@ func parseEXIF(data []byte) (*exif.Data, []byte, error) {
 		}
 	}
 	return nil, nil, nil
+}
+
+// cameraName builds the Camera value from IFD0 Make + Model, so a bare model
+// like Horizon's "202" gains its brand ("Horizon 202").
+func cameraName(payload []byte) string {
+	return combineMakeModel(readIFD0(payload, tagMake), readIFD0(payload, tagModel))
+}
+
+// combineMakeModel joins an EXIF Make and Model, prefixing the maker's first
+// word only when the model does not already name it: "Horizon"+"202" ->
+// "Horizon 202", but "PENTAX"+"PENTAX K-5" and "NIKON CORPORATION"+"NIKON D800"
+// stay as the model alone (no "PENTAX PENTAX K-5"). Either being empty is fine.
+func combineMakeModel(mk, model string) string {
+	mk = strings.TrimSpace(mk)
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return mk
+	}
+	if mk == "" {
+		return model
+	}
+	brand := strings.Fields(mk)[0]
+	if strings.HasPrefix(strings.ToLower(model), strings.ToLower(brand)) {
+		return model
+	}
+	return brand + " " + model
 }
 
 // readIFD0 reads a string-valued IFD0 tag, tolerating a nil payload.
