@@ -32,6 +32,7 @@ func TestFieldsFromXMP_Full(t *testing.T) {
 		[3]string{nsAnalogExif, "FilmAlias", "Foma Fomapan"},
 		[3]string{nsAnalogExif, "Developer", "Adonal"},
 		[3]string{nsAnalogExif, "DeveloperDilution", "1+50"},
+		[3]string{nsAnalogExif, "DeveloperTemperature", "22.25"},
 		[3]string{nsAnalogExif, "DevelopTime", "19 min"},
 		[3]string{nsAnalogExif, "ScannerMaker", "Plustek"},
 		[3]string{nsAnalogExif, "Scanner", "OpticFilm 8100"},
@@ -41,6 +42,7 @@ func TestFieldsFromXMP_Full(t *testing.T) {
 	want := map[string]string{
 		"Film":             "KosmoFoto Mono (Foma Fomapan)",
 		"Developer":        "Adonal 1+50",
+		"Temperature":      "22.25°C",
 		"Time":             "19 min",
 		"Scanner":          "Plustek OpticFilm 8100",
 		"Scanner software": "VueScan x64 9.5.60",

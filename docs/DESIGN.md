@@ -2,7 +2,7 @@
 
 Windows Explorer right-click action: read a JPEG's film-photography metadata, format it as a short emoji-labelled block, show it in an editable window, copy to clipboard. Single Go binary, no install beyond running `contextexif.exe -install` once.
 
-Status: **design only**. Code is Claude Code's job. This doc + `config.default.toml` are the handoff.
+Status: **implemented (v1-complete, verified on Windows)**. This doc + `config.default.toml` remain the spec + rationale; see `STATUS.md` for the per-component build state. Registration and the editable window are both confirmed working on Windows (2026-07-08).
 
 ---
 

@@ -19,6 +19,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -68,7 +69,7 @@ func run(path string) error {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	return ui.Present(render.Block(cfg, fields))
+	return ui.Present(filepath.Base(path), version, render.Block(cfg, fields))
 }
 
 // runFlag handles the management verbs and returns a process exit code.
@@ -90,17 +91,21 @@ func runFlag(flag string) int {
 	}
 }
 
-// doRegister runs an Install/Uninstall action and reports the outcome, printing
-// the platform note when registration is not automated here.
+// doRegister runs an Install/Uninstall action and reports the outcome through
+// the ui layer, so the result is visible on Windows too (under -H=windowsgui the
+// console verbs have no stdout — ui.Info/ui.ShowError are MessageBoxes there and
+// plain stdout/stderr in the dev fallback). The platform note (Linux/macOS
+// manual steps) is appended to the error message when present.
 func doRegister(action func() error, done string) int {
 	if err := action(); err != nil {
-		fmt.Fprintf(os.Stderr, "contextexif: %v\n", err)
+		msg := err.Error()
 		if note := shellmenu.PlatformNote(); note != "" {
-			fmt.Fprintln(os.Stderr, "\n"+note)
+			msg += "\n\n" + note
 		}
+		ui.ShowError(msg)
 		return 1
 	}
-	fmt.Printf("contextexif: context menu %s.\n", done)
+	ui.Info("Context menu " + done + ".")
 	return 0
 }
 

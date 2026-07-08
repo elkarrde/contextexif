@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//go:build windows
+
+package ui
+
+import (
+	"errors"
+	"runtime"
+	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// Win32 bindings for the editable window and clipboard. Only the standard
+// library and golang.org/x/sys/windows are used (no cgo), so the binary stays a
+// single self-contained file linked with -H=windowsgui. The windowing and
+// clipboard entry points are not wrapped by x/sys/windows, so they are bound via
+// LazyProc; MessageBox, GetModuleHandle-equivalents, and the UTF-16 helpers come
+// from x/sys/windows directly.
+
+var (
+	user32   = windows.NewLazySystemDLL("user32.dll")
+	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
+	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
+
+	procRegisterClassExW     = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW      = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW       = user32.NewProc("DefWindowProcW")
+	procDestroyWindow        = user32.NewProc("DestroyWindow")
+	procPostQuitMessage      = user32.NewProc("PostQuitMessage")
+	procGetMessageW          = user32.NewProc("GetMessageW")
+	procTranslateMessage     = user32.NewProc("TranslateMessage")
+	procDispatchMessageW     = user32.NewProc("DispatchMessageW")
+	procShowWindow           = user32.NewProc("ShowWindow")
+	procUpdateWindow         = user32.NewProc("UpdateWindow")
+	procGetClientRect        = user32.NewProc("GetClientRect")
+	procMoveWindow           = user32.NewProc("MoveWindow")
+	procSendMessageW         = user32.NewProc("SendMessageW")
+	procGetWindowTextLengthW = user32.NewProc("GetWindowTextLengthW")
+	procGetWindowTextW       = user32.NewProc("GetWindowTextW")
+	procGetSystemMetrics     = user32.NewProc("GetSystemMetrics")
+	procSetFocus             = user32.NewProc("SetFocus")
+	procLoadCursorW          = user32.NewProc("LoadCursorW")
+	procOpenClipboard        = user32.NewProc("OpenClipboard")
+	procEmptyClipboard       = user32.NewProc("EmptyClipboard")
+	procSetClipboardData     = user32.NewProc("SetClipboardData")
+	procCloseClipboard       = user32.NewProc("CloseClipboard")
+
+	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
+	procGlobalAlloc      = kernel32.NewProc("GlobalAlloc")
+	procGlobalFree       = kernel32.NewProc("GlobalFree")
+	procGlobalLock       = kernel32.NewProc("GlobalLock")
+	procGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
+	procRtlMoveMemory    = kernel32.NewProc("RtlMoveMemory")
+
+	procGetStockObject = gdi32.NewProc("GetStockObject")
+)
+
+// Win32 constants (only those used here).
+const (
+	csVRedraw = 0x0001 // repaint the whole client area on a height change
+	csHRedraw = 0x0002 // ... and on a width change, so a resize leaves no artifacts
+
+	wsOverlappedWindow = 0x00CF0000
+	wsChild            = 0x40000000
+	wsVisible          = 0x10000000
+	wsVScroll          = 0x00200000
+	wsBorder           = 0x00800000
+	wsTabStop          = 0x00010000
+
+	esMultiline   = 0x0004
+	esAutoVScroll = 0x0040
+	esWantReturn  = 0x1000
+
+	bsDefPushButton = 0x0001
+
+	ssLeft        = 0x0000 // left-aligned static text
+	ssCenterImage = 0x0200 // vertically centre the (single-line) static text
+
+	wmCreate  = 0x0001
+	wmDestroy = 0x0002
+	wmSize    = 0x0005
+	wmCommand = 0x0111
+	wmSetFont = 0x0030
+	wmKeyDown = 0x0100
+
+	swShow         = 5
+	vkEscape       = 0x1B
+	cfUnicodeText  = 13
+	gmemMoveable   = 0x0002
+	colorWindow    = 5
+	idcArrow       = 32512
+	defaultGUIFont = 17
+	smCxScreen     = 0
+	smCyScreen     = 1
+
+	mbOK        = 0x0000
+	mbIconError = 0x0010
+	mbIconInfo  = 0x0040
+
+	// Child-control identifiers, delivered in WM_COMMAND's low word.
+	idEdit = 1001
+	idCopy = 1002
+	idVer  = 1003
+)
+
+// wndClassExW mirrors the Win32 WNDCLASSEXW struct (field order and sizes must
+// match the C ABI exactly).
+type wndClassExW struct {
+	cbSize        uint32
+	style         uint32
+	lpfnWndProc   uintptr
+	cbClsExtra    int32
+	cbWndExtra    int32
+	hInstance     windows.Handle
+	hIcon         windows.Handle
+	hCursor       windows.Handle
+	hbrBackground windows.Handle
+	lpszMenuName  *uint16
+	lpszClassName *uint16
+	hIconSm       windows.Handle
+}
+
+// rect mirrors Win32 RECT; msg mirrors MSG; point mirrors POINT.
+type rect struct {
+	left, top, right, bottom int32
+}
+
+type point struct {
+	x, y int32
+}
+
+type msg struct {
+	hwnd    windows.HWND
+	message uint32
+	wParam  uintptr
+	lParam  uintptr
+	time    uint32
+	pt      point
+}
+
+// mustUTF16Ptr converts a compile-time-constant string (class/control names,
+// which never contain a NUL) to a *uint16, panicking only on the impossible.
+func mustUTF16Ptr(s string) *uint16 {
+	p, err := windows.UTF16PtrFromString(s)
+	if err != nil {
+		panic("ui: bad UTF-16 literal: " + s)
+	}
+	return p
+}
+
+// toCRLF normalises line endings to CRLF, which is what Win32 EDIT controls and
+// the Windows clipboard expect (a bare \n shows as one line / a control glyph).
+func toCRLF(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
+}
+
+// loWord extracts the low 16 bits (the control id in WM_COMMAND's wParam).
+func loWord(v uintptr) uint16 { return uint16(v & 0xFFFF) }
+
+// messageBox shows a modal MessageBox via the x/sys/windows wrapper.
+func messageBox(text, caption string, flags uint32) {
+	t, err := windows.UTF16PtrFromString(text)
+	if err != nil {
+		return
+	}
+	c := mustUTF16Ptr(caption)
+	_, _ = windows.MessageBox(0, t, c, flags)
+}
+
+// clipboardSetText places s on the clipboard as CF_UNICODETEXT. The text is
+// copied into a GMEM_MOVEABLE HGLOBAL, which the clipboard takes ownership of on
+// a successful SetClipboardData (so it must not be freed then); every failure
+// path frees it. RtlMoveMemory copies from the Go slice into the locked global,
+// keeping the conversion at pointer→uintptr (no uintptr→pointer that vet flags).
+func clipboardSetText(s string) error {
+	u16, err := windows.UTF16FromString(toCRLF(s))
+	if err != nil {
+		return err
+	}
+	size := uintptr(len(u16) * 2)
+
+	hMem, _, _ := procGlobalAlloc.Call(gmemMoveable, size)
+	if hMem == 0 {
+		return errors.New("ui: GlobalAlloc failed")
+	}
+	dst, _, _ := procGlobalLock.Call(hMem)
+	if dst == 0 {
+		procGlobalFree.Call(hMem)
+		return errors.New("ui: GlobalLock failed")
+	}
+	procRtlMoveMemory.Call(dst, uintptr(unsafe.Pointer(&u16[0])), size)
+	runtime.KeepAlive(u16)
+	procGlobalUnlock.Call(hMem)
+
+	if r, _, _ := procOpenClipboard.Call(0); r == 0 {
+		procGlobalFree.Call(hMem)
+		return errors.New("ui: OpenClipboard failed")
+	}
+	procEmptyClipboard.Call()
+	if r, _, _ := procSetClipboardData.Call(cfUnicodeText, hMem); r == 0 {
+		procCloseClipboard.Call()
+		procGlobalFree.Call(hMem)
+		return errors.New("ui: SetClipboardData failed")
+	}
+	procCloseClipboard.Call()
+	return nil
+}

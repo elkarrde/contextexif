@@ -38,6 +38,7 @@ var xmpWant = []xmp.Property{
 	{Namespace: nsAnalogExif, Name: "FilmAlias"},
 	{Namespace: nsAnalogExif, Name: "Developer"},
 	{Namespace: nsAnalogExif, Name: "DeveloperDilution"},
+	{Namespace: nsAnalogExif, Name: "DeveloperTemperature"},
 	{Namespace: nsAnalogExif, Name: "DevelopTime"},
 	{Namespace: nsAnalogExif, Name: "ScannerMaker"},
 	{Namespace: nsAnalogExif, Name: "Scanner"},
@@ -94,11 +95,26 @@ func fieldsFromXMP(props map[xmp.Property]string) map[string]string {
 		"Scanner model":        ae("Scanner"),
 	}))
 	setIfEmpty(out, "Scanner software", ae("ScannerSoftware"))
+	setIfEmpty(out, "Temperature", analogExifTemperature(ae("DeveloperTemperature")))
 	setIfEmpty(out, "Time", ae("DevelopTime"))
 	setIfEmpty(out, "Filter", ae("Filter"))
 	// Lens: aux:Lens is the primary carrier; MicrosoftPhoto:LensModel mirrors it.
 	setIfEmpty(out, "Lens", firstNonEmpty(get(nsAux, "Lens"), get(nsMSPhoto, "LensModel")))
 	return out
+}
+
+// analogExifTemperature formats AnalogExif's DeveloperTemperature for display.
+// AnalogExif stores the developing temperature as a bare Celsius number
+// ("22.25"), which is ambiguous once joined into the lab line, so the °C unit is
+// appended here ("22.25°C"). This applies only to the XMP source; a roll-CLI
+// Comments-block "Temperature" passes through verbatim (its writer owns the
+// unit). Empty in, empty out; a value already carrying a unit is left untouched.
+func analogExifTemperature(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" || strings.ContainsAny(v, "°Cc") {
+		return v
+	}
+	return v + "°C"
 }
 
 // xmpSegment returns the raw XMP APP1 payload (prefixed with the Adobe xap

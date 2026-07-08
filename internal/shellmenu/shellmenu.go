@@ -24,7 +24,7 @@ import "errors"
 // Verb is the registry verb / action id and the menu label shown to the user.
 const (
 	Verb  = "contextexif"
-	Label = "Copy film metadata"
+	Label = "Copy image metadata"
 )
 
 // Extensions is the set of file extensions the action is scoped to.

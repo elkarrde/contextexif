@@ -13,15 +13,22 @@ import (
 	"os"
 )
 
-// Present prints the formatted block to stdout. This is the development/CLI
-// fallback for non-Windows platforms — the native editable window and clipboard
-// integration are Windows-only in v1. Returns nil always.
-func Present(text string) error {
-	fmt.Fprintln(os.Stdout, text)
+// Present prints the formatted block to stdout, headed by the "<file> ·
+// ContextEXIF" title the Windows window shows in its caption. This is the
+// development/CLI fallback for non-Windows platforms — the native editable
+// window and clipboard integration are Windows-only in v1. Returns nil always.
+func Present(fileName, version, text string) error {
+	fmt.Fprintf(os.Stdout, "%s · ContextEXIF (%s)\n\n%s\n", fileName, version, text)
 	return nil
 }
 
 // ShowError prints msg to stderr.
 func ShowError(msg string) {
 	fmt.Fprintln(os.Stderr, "contextexif: "+msg)
+}
+
+// Info prints msg to stdout — the development/CLI counterpart of the Windows
+// informational MessageBox (install/uninstall confirmation).
+func Info(msg string) {
+	fmt.Fprintln(os.Stdout, "contextexif: "+msg)
 }
