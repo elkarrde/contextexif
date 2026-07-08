@@ -1,0 +1,119 @@
+# contextexif
+
+A single Go binary for Windows: a right-click Explorer context-menu action on
+`.jpg`/`.jpeg` files that reads a photo's film-photography metadata, formats it
+as an emoji-labelled text block, and shows it in a small editable window that
+auto-copies to the clipboard.
+
+Nothing is ever written back to the image file. The window's edit box is for
+optional tweaks before copying — it does not touch the JPEG.
+
+```
+📷: Pentax MX
+🔭: smc Pentax-M 20mm F4
+🎞️: Kodak T-Max P3200
+🧪: Rodinal 1+50 at 22°C
+🔬: Plustek OpticFilm 8100
+🌐: Verona, Italy
+🎬: 1/125 · ƒ/7.1 · ISO 1600
+```
+
+## How it works
+
+1. Select one JPEG in Explorer, right-click → **Copy image metadata**.
+2. contextexif parses the file's metadata (see [Metadata sources](#metadata-sources)).
+3. It renders the configured sections as an emoji-labelled block.
+4. A small window opens with the block pre-filled and **already copied to the
+   clipboard**. Edit if you like, press **Copy** to re-copy, `Esc` or close to
+   exit.
+
+The block is meant to be pasted straight into a caption, post, or notes field.
+
+## Install
+
+No installer, no admin rights — the binary registers itself per-user under
+`HKCU`:
+
+```
+contextexif.exe -install
+```
+
+This adds the **Copy image metadata** verb to `.jpg`/`.jpeg` files only. To
+remove it:
+
+```
+contextexif.exe -uninstall
+```
+
+Flags are accepted in every style (`-install`, `--install`, `/install`).
+`contextexif.exe -version` prints the version; `-help` prints usage.
+
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.0.1.exe`.
+
+## Metadata sources
+
+Fields are filled in precedence order — first hit wins per field:
+
+1. **XMP AnalogExif** — the preferred structured source. On scans the lens,
+   scanner software, and developing temperature live here. Written by the
+   [ExifNotes](https://github.com/exifnotes) app.
+2. **Comments block** — a `Key: Value`-per-line block in
+   `Exif.Photo.UserComment` (falling back to the Windows `XPComment` mirror).
+   Both the roll-CLI Metadata Standard keys and ExifNotes' own labels are
+   accepted here.
+3. **Standard EXIF tags** — camera (`Make`+`Model`), lens (`LensModel`), and the
+   exposure line (exposure time, aperture, EI, focal length), used only as a
+   fallback and only when `enable_exif_fallback` is set.
+4. **ImageDescription / dc:description** — last resort, display only.
+
+If every field in a section is empty, the whole line is dropped — no blank lines,
+no placeholder dashes.
+
+## Configuration
+
+Sections, emoji, field order, and joiners are all config-driven, not hardcoded.
+The canonical configuration is `config.default.toml`, embedded into the binary,
+so the app works standalone with zero setup.
+
+To customise, copy that file to `%APPDATA%\contextexif\config.toml` and edit it
+— the app checks that path first and falls back to the embedded default. No
+rebuild needed to change emoji, field lists, or separators.
+
+## Build
+
+Module `codeberg.org/elkarrde/contextexif` (Go 1.22). `vendor/` is committed, so
+builds are offline and the shipped binary is one self-contained file (pure Go,
+no cgo).
+
+```sh
+GOPROXY=off go build ./...            # host build, offline from vendor/
+GOPROXY=off go test ./...             # tests
+go vet ./...
+
+# the shipped binary — -H=windowsgui suppresses the console flash
+GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o contextexif.exe ./cmd/contextexif
+```
+
+The parse/format core is cross-platform; only registration, the window, and the
+clipboard are Windows-specific (behind a `_windows.go` / `_other.go` build-tag
+split). On non-Windows, the app prints the block to stdout so the core is
+runnable during development.
+
+## Status
+
+v1-complete and verified on Windows (2026-07-08): parse/format core, HKCU
+context-menu registration, and the Win32 editable window + clipboard are all
+implemented and confirmed working on a real Windows box. See
+[STATUS.md](STATUS.md) for the per-component breakdown and
+[CHANGELOG.md](CHANGELOG.md) for the release history.
+
+## Documentation
+
+- [docs/DESIGN.md](docs/DESIGN.md) — the feature spec and the rationale behind
+  every decision.
+- [docs/examples.txt](docs/examples.txt) — real-world reference output.
+- [CLAUDE.md](CLAUDE.md) — architecture notes for contributors.
+
+## License
+
+[MPL-2.0](LICENSE).
