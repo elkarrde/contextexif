@@ -8,32 +8,77 @@
 
 package shellmenu
 
+import (
+	"fmt"
+	"os"
+
+	"golang.org/x/sys/windows/registry"
+)
+
 // platformNote is empty on Windows: Install performs the registration directly.
 const platformNote = ""
 
 // Install writes the per-user context-menu keys for each extension in
-// Extensions. No admin rights are required (HKCU only).
+// Extensions. No admin rights are required (HKCU only). For each ext it creates
 //
-// SCAFFOLD STUB — not yet implemented. The registration must, for each ext:
+//	HKCU\<shellKeyPath>           (default)=Label, MultiSelectModel=Document, Icon=<exe>,0
+//	HKCU\<shellKeyPath>\command   (default)="<exe>" "%1"
 //
-//	key:   HKCU\Software\Classes\SystemFileAssociations\<ext>\shell\contextexif
-//	  (default)      = Label ("Copy film metadata")
-//	  MultiSelectModel = "Document"   // one launch with all paths as argv
-//	  Icon             = "<exePath>,0" // optional
-//	key:   ...\shell\contextexif\command
-//	  (default)      = "\"<exePath>\" \"%1\""
-//
-// Implement with golang.org/x/sys/windows/registry (CreateKey/SetStringValue)
-// or the raw advapi32 RegCreateKeyEx/RegSetValueEx syscalls to keep the binary
-// dependency-free. os.Executable gives <exePath>.
+// CreateKey creates intermediate keys as needed and opens an existing verb key
+// in place, so re-running Install just refreshes the values (idempotent).
 func Install() error {
-	return errNotImplemented
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("shellmenu: cannot locate executable: %w", err)
+	}
+	for _, ext := range Extensions {
+		if err := installExt(ext, exe); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// Uninstall removes the keys Install created (registry.DeleteKey on
-// ...\shell\contextexif\command then ...\shell\contextexif, per extension).
-//
-// SCAFFOLD STUB — not yet implemented.
+// installExt registers the verb and its command key for a single extension.
+func installExt(ext, exe string) error {
+	verb, _, err := registry.CreateKey(registry.CURRENT_USER, shellKeyPath(ext), registry.SET_VALUE)
+	if err != nil {
+		return fmt.Errorf("shellmenu: create %s: %w", shellKeyPath(ext), err)
+	}
+	defer verb.Close()
+	for name, value := range map[string]string{
+		"":                 Label,
+		"MultiSelectModel": "Document",
+		"Icon":             iconValue(exe),
+	} {
+		if err := verb.SetStringValue(name, value); err != nil {
+			return fmt.Errorf("shellmenu: set %s\\%q: %w", shellKeyPath(ext), name, err)
+		}
+	}
+
+	cmd, _, err := registry.CreateKey(registry.CURRENT_USER, commandKeyPath(ext), registry.SET_VALUE)
+	if err != nil {
+		return fmt.Errorf("shellmenu: create %s: %w", commandKeyPath(ext), err)
+	}
+	defer cmd.Close()
+	if err := cmd.SetStringValue("", commandValue(exe)); err != nil {
+		return fmt.Errorf("shellmenu: set %s command: %w", commandKeyPath(ext), err)
+	}
+	return nil
+}
+
+// Uninstall removes the keys Install created, per extension. The command subkey
+// is deleted before its parent (registry.DeleteKey requires the key have no
+// subkeys), and only our own verb keys are touched — the shared parents (shell,
+// <ext>, SystemFileAssociations) are left for other apps. Already-absent keys
+// are skipped so Uninstall is idempotent and never fails a clean machine.
 func Uninstall() error {
-	return errNotImplemented
+	for _, ext := range Extensions {
+		for _, path := range []string{commandKeyPath(ext), shellKeyPath(ext)} {
+			if err := registry.DeleteKey(registry.CURRENT_USER, path); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("shellmenu: delete %s: %w", path, err)
+			}
+		}
+	}
+	return nil
 }

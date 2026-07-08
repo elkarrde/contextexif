@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status: scaffolded; portable core works, platform delivery is stubbed
 
-The Go project is scaffolded and builds for both host and Windows. The **parse/format core is real and tested**; the **Windows-only delivery layer (context-menu registry + native window) is stubbed** behind build tags. See `STATUS.md` for the real-vs-stub breakdown. What remains for v1 is the Windows-only delivery layer: the Win32 editable window + clipboard (`internal/ui/present_windows.go`) and the HKCU registration (`internal/shellmenu/register_windows.go`). The numeric EXIF fallbacks (`resolveExifFallback` + `internal/meta/exifnum.go`) are now built.
+The Go project is scaffolded and builds for both host and Windows. The **parse/format core is real and tested** and the **HKCU context-menu registration is built**; only the **Windows native window + clipboard is stubbed** behind build tags. See `STATUS.md` for the real-vs-stub breakdown. What remains for v1 is the Win32 editable window + clipboard (`internal/ui/present_windows.go`). The numeric EXIF fallbacks (`resolveExifFallback` + `internal/meta/exifnum.go`) and the HKCU context-menu registration (`internal/shellmenu/register_windows.go` + `keys.go`, via `golang.org/x/sys/windows/registry`) are now built.
 
 The design intent lives in the handoff docs under `docs/` — read them before changing behavior, as they cross-reference each other:
 
@@ -51,7 +51,7 @@ contextexif is the **reader** half of a metadata format shared with a not-yet-bu
 
 ## Module, layout, and build
 
-Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel` / `tidy-exif` / `lapis` and following their conventions: the shared metadata engine is `codeberg.org/elkarrde/exifscalpel` (its `jpeg` + `exif` + `xmp` packages), every `.go` file carries the `SPDX-License-Identifier: MPL-2.0` + Exhibit A header, and the project is **MPL-2.0**. `vendor/` is committed so builds are offline and the shipped binary stays one self-contained file (no cgo, no run-time deps).
+Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel` / `tidy-exif` / `lapis` and following their conventions: the shared metadata engine is `codeberg.org/elkarrde/exifscalpel` (its `jpeg` + `exif` + `xmp` packages), every `.go` file carries the `SPDX-License-Identifier: MPL-2.0` + Exhibit A header, and the project is **MPL-2.0**. The only other dependency is `golang.org/x/sys/windows/registry` (pinned to v0.30.0 — the last release supporting Go 1.22; v0.31+ requires 1.23), used solely by the Windows registration; it is pure Go, so "no cgo, no run-time deps" still holds. `vendor/` is committed so builds are offline and the shipped binary stays one self-contained file.
 
 ```
 docs/                        handoff docs: DESIGN.md (spec + rationale), examples.txt (reference output)
@@ -63,7 +63,8 @@ internal/meta/               parse contract: xmp.go (preferred XMP AnalogExif + 
                              exifnotes.go (ExifNotes→canonical mapping + shared composers),
                              resolve.go (field precedence, EXIF fallback, attribution)
 internal/render/             config-driven section renderer (pure; missing-value rule lives here)
-internal/shellmenu/          context-menu registration — register_windows.go (real target) / register_other.go (stub + note)
+internal/shellmenu/          context-menu registration — keys.go (pure HKCU path/value builders, tested),
+                             register_windows.go (real registry writes) / register_other.go (per-file-manager note)
 internal/ui/                 the editable window — present_windows.go (real target) / present_other.go (stdout dev fallback)
 ```
 

@@ -34,10 +34,6 @@ var Extensions = []string{".jpg", ".jpeg"}
 // implemented registration mechanism (everything except Windows in v1).
 var ErrUnsupported = errors.New("context-menu registration is only implemented on Windows in v1")
 
-// errNotImplemented marks the Windows registration as scaffolded but not yet
-// wired to the registry.
-var errNotImplemented = errors.New("shellmenu: Windows registration not yet implemented")
-
 // PlatformNote returns a short, platform-appropriate explanation of how (or
 // whether) the context-menu entry can be registered — shown when Install is
 // called on a platform where it is not automated.
