@@ -8,6 +8,7 @@ package meta
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
 
 	"codeberg.org/elkarrde/contextexif"
@@ -75,19 +76,28 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 	return fields, nil
 }
 
-// resolveExifFallback fills empty fields from standard EXIF tags.
+// resolveExifFallback fills empty fields from standard EXIF tags. String tags
+// (Camera, Lens) and the numeric exposure tags are decoded here; every set is
+// fill-only (setIfEmpty), so XMP and the Comments block always win. The numeric
+// tags are RATIONAL (ExposureTime/FNumber/FocalLength) or SHORT/LONG (ISO),
+// formatted per the docs/examples.txt exposure line (exifnum.go); an absent or
+// malformed tag simply leaves its field empty.
 func resolveExifFallback(fields map[string]string, d *exif.Data, payload []byte) {
 	setIfEmpty(fields, "Camera", cameraName(payload))
 	setIfEmpty(fields, "Lens", asciiEntry(d, exif.ExifIFD, tagLensModel))
 
-	// TODO(v1): numeric fallbacks need TIFF value formatting, not just a string
-	// read: ExposureTime/FNumber/FocalLength are RATIONAL (num/den -> "1/125",
-	// "ƒ/7.1"), ISOSpeedRatings is SHORT. Decode exif.Data.Find(ExifIFD, tag)
-	// entries by Type/ByteOrder and format per the docs/DESIGN.md exposure examples.
-	_ = tagExposureTime
-	_ = tagFNumber
-	_ = tagISOSpeed
-	_ = tagFocalLength
+	if num, den, ok := rationalOf(d, exif.ExifIFD, tagExposureTime); ok {
+		setIfEmpty(fields, "Exposure", formatShutter(num, den))
+	}
+	if num, den, ok := rationalOf(d, exif.ExifIFD, tagFNumber); ok {
+		setIfEmpty(fields, "Aperture", formatAperture(num, den))
+	}
+	if iso, ok := integerOf(d, exif.ExifIFD, tagISOSpeed); ok {
+		setIfEmpty(fields, "EI", strconv.FormatUint(uint64(iso), 10))
+	}
+	if num, den, ok := rationalOf(d, exif.ExifIFD, tagFocalLength); ok {
+		setIfEmpty(fields, "FocalLength", formatFocal(num, den))
+	}
 }
 
 // parseEXIF returns the parsed EXIF Data and the raw APP1 payload (needed for
