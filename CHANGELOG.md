@@ -8,6 +8,15 @@ to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Per-line include checkboxes in the editable window.** Every rendered line now
+  sits in its own row: a checkbox in front, the editable line beside it. All
+  start checked, so the auto-copy on open is unchanged; unticking a line (the
+  `©` line before posting somewhere public, say) drops it from the copy with no
+  blank line left behind, and re-copies immediately — Esc after a toggle pastes
+  what the window shows. Typing still needs the **Copy** button. The window
+  sizes itself to its rows, and `IsDialogMessage` makes the checkboxes
+  keyboard-reachable (Tab, Space).
+
 - `wine-check.sh` — runs the shipped Windows `.exe` on Linux under Wine and
   asserts the Windows-only contracts that `go test` cannot reach: the argv
   contract, the editable window, the clipboard (auto-copy on open, and that

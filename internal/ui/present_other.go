@@ -15,8 +15,9 @@ import (
 
 // Present prints the formatted block to stdout, headed by the "<file> ·
 // ContextEXIF" title the Windows window shows in its caption. This is the
-// development/CLI fallback for non-Windows platforms — the native editable
-// window and clipboard integration are Windows-only in v1. Returns nil always.
+// development/CLI fallback for non-Windows platforms — the native window (with
+// its per-line include checkboxes and edit boxes) and the clipboard integration
+// are Windows-only in v1, so every line is printed. Returns nil always.
 func Present(fileName, version, text string) error {
 	fmt.Fprintf(os.Stdout, "%s · ContextEXIF (%s)\n\n%s\n", fileName, version, text)
 	return nil

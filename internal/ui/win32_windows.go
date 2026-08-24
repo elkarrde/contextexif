@@ -46,6 +46,8 @@ var (
 	procGetWindowTextW       = user32.NewProc("GetWindowTextW")
 	procGetSystemMetrics     = user32.NewProc("GetSystemMetrics")
 	procSetFocus             = user32.NewProc("SetFocus")
+	procIsDialogMessageW     = user32.NewProc("IsDialogMessageW")
+	procAdjustWindowRect     = user32.NewProc("AdjustWindowRect")
 	procLoadCursorW          = user32.NewProc("LoadCursorW")
 	procOpenClipboard        = user32.NewProc("OpenClipboard")
 	procEmptyClipboard       = user32.NewProc("EmptyClipboard")
@@ -70,25 +72,28 @@ const (
 	wsOverlappedWindow = 0x00CF0000
 	wsChild            = 0x40000000
 	wsVisible          = 0x10000000
-	wsVScroll          = 0x00200000
 	wsBorder           = 0x00800000
 	wsTabStop          = 0x00010000
 
-	esMultiline   = 0x0004
-	esAutoVScroll = 0x0040
-	esWantReturn  = 0x1000
+	esAutoHScroll = 0x0080 // scroll a single-line edit sideways past its width
 
 	bsDefPushButton = 0x0001
+	bsAutoCheckbox  = 0x0003 // checkbox that toggles its own state on click
+
+	bmGetCheck = 0x00F0
+	bmSetCheck = 0x00F1
+	bstChecked = 1
 
 	ssLeft        = 0x0000 // left-aligned static text
 	ssCenterImage = 0x0200 // vertically centre the (single-line) static text
 
-	wmCreate  = 0x0001
-	wmDestroy = 0x0002
-	wmSize    = 0x0005
-	wmCommand = 0x0111
-	wmSetFont = 0x0030
-	wmKeyDown = 0x0100
+	wmCreate        = 0x0001
+	wmDestroy       = 0x0002
+	wmSize          = 0x0005
+	wmGetMinMaxInfo = 0x0024
+	wmSetFont       = 0x0030
+	wmCommand       = 0x0111
+	wmKeyDown       = 0x0100
 
 	swShow         = 5
 	vkEscape       = 0x1B
@@ -104,10 +109,13 @@ const (
 	mbIconError = 0x0010
 	mbIconInfo  = 0x0040
 
-	// Child-control identifiers, delivered in WM_COMMAND's low word.
-	idEdit = 1001
-	idCopy = 1002
-	idVer  = 1003
+	// Child-control identifiers, delivered in WM_COMMAND's low word. The row
+	// controls take a block each, indexed by line: idCheckBase+i is the i-th
+	// line's include checkbox, idEditBase+i its edit.
+	idCopy      = 1002
+	idVer       = 1003
+	idCheckBase = 2000
+	idEditBase  = 3000
 )
 
 // wndClassExW mirrors the Win32 WNDCLASSEXW struct (field order and sizes must
@@ -134,6 +142,15 @@ type rect struct {
 
 type point struct {
 	x, y int32
+}
+
+// minMaxInfo mirrors Win32 MINMAXINFO, the struct WM_GETMINMAXINFO points at.
+type minMaxInfo struct {
+	ptReserved     point
+	ptMaxSize      point
+	ptMaxPosition  point
+	ptMinTrackSize point
+	ptMaxTrackSize point
 }
 
 type msg struct {

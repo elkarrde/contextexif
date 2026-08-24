@@ -11,16 +11,25 @@ package ui
 import (
 	"errors"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// The editable window (docs/DESIGN.md §"Editable window"): a single window with
-// a multiline EDIT pre-filled with the formatted block and a "Copy" button.
-// Nothing is ever written back to the image file. The window auto-copies to the
-// clipboard on open, so click-away/Esc is enough for the default output; the
-// edit box is for optional tweaks, and "Copy" re-copies the edited text.
+// The editable window (docs/DESIGN.md §"Editable window"): one row per rendered
+// line — a checkbox that includes or excludes that line, and a single-line EDIT
+// holding the line itself — plus a "Copy" button. Nothing is ever written back
+// to the image file. The window auto-copies to the clipboard on open with every
+// line checked, so click-away/Esc is enough for the default output; the edit
+// boxes are for optional tweaks, the checkboxes drop lines you do not want
+// (unchecking Copyright, say), and "Copy" re-copies the current selection.
+//
+// Toggling a checkbox re-copies immediately, on the same reasoning as the
+// auto-copy on open: unchecking a line is a deliberate statement about what the
+// clipboard should hold, and a user who unchecks Copyright then presses Esc must
+// not paste the copyright anyway. Typing does not re-copy — an edit in progress
+// is not a decision yet, so edits need the Copy button.
 //
 // The app shows exactly one window then exits, on a single OS-locked thread, so
 // the control handles and initial text live in package state read by the window
@@ -28,36 +37,59 @@ import (
 var (
 	hInstance     windows.Handle
 	mainHwnd      windows.HWND
-	editHwnd      windows.HWND
 	copyHwnd      windows.HWND
 	verHwnd       windows.HWND
 	guiFont       uintptr
-	editTextPtr   *uint16 // CRLF-normalised initial text, set before window creation
-	titleTextPtr  *uint16 // "<file> · ContextEXIF" caption, set before window creation
-	footerTextPtr *uint16 // "ContextEXIF <version>" label, set before window creation
+	rows          []row    // one per rendered line, in render order
+	initialLines  []string // line text, set before window creation
+	titleTextPtr  *uint16  // "<file> · ContextEXIF" caption, set before window creation
+	footerTextPtr *uint16  // "ContextEXIF <version>" label, set before window creation
 
 	classNamePtr  = mustUTF16Ptr("contextexifWindow")
 	editClassPtr  = mustUTF16Ptr("EDIT")
 	buttonClass   = mustUTF16Ptr("BUTTON")
 	staticClass   = mustUTF16Ptr("STATIC")
 	copyLabelPtr  = mustUTF16Ptr("Copy")
+	emptyTextPtr  = mustUTF16Ptr("")
 	wndProcCallbk = windows.NewCallback(wndProc)
 )
+
+// row is one rendered line: the include checkbox and the edit holding the text.
+type row struct {
+	check windows.HWND
+	edit  windows.HWND
+}
 
 // appName is the display spelling of the product, used in the window caption,
 // the version label, and the MessageBox captions.
 const appName = "ContextEXIF"
 
-// Present shows the editable window, pre-filled with text, and copies text to
-// the clipboard on open. fileName titles the window ("<file> · ContextEXIF") and
-// version labels the footer. It returns after the window is closed (Esc or the
-// close box); an error means the window could not be created, in which case the
-// caller surfaces it via ShowError.
+// Window geometry. The rows stack from the top; the version label and the Copy
+// button share the bottom bar. layoutChildren is the single owner of these, so
+// the Copy button's centre is always (W-margin-btnW/2, H-margin-btnH/2) in
+// client coordinates — wine-check.sh derives its click from that.
+const (
+	margin   = 8  // window edge padding, also the gap above the bottom bar
+	rowH     = 24 // height of one checkbox+edit row
+	rowGap   = 4  // vertical space between rows
+	checkW   = 20 // checkbox column width (glyph only, no label)
+	checkGap = 4  // space between the checkbox and its edit
+	btnW     = 90
+	btnH     = 28
+	verW     = 260 // version label width in the bottom bar
+	winW     = 560 // default (and minimum) window width
+)
+
+// Present shows the editable window, one row per line of text, and copies text
+// to the clipboard on open. fileName titles the window ("<file> · ContextEXIF")
+// and version labels the footer. It returns after the window is closed (Esc or
+// the close box); an error means the window could not be created, in which case
+// the caller surfaces it via ShowError.
 func Present(fileName, version, text string) error {
 	runtime.LockOSThread() // Win32 UI is thread-affine: keep the loop on one thread.
 	defer runtime.UnlockOSThread()
 
-	editTextPtr = mustUTF16Ptr(toCRLF(text))
+	initialLines = splitLines(text)
 	titleTextPtr = mustUTF16Ptr(fileName + " · " + appName)
 	footerTextPtr = mustUTF16Ptr(appName + " " + version)
 
@@ -72,14 +104,29 @@ func Present(fileName, version, text string) error {
 	}
 
 	// Auto-copy on open (best-effort: the window still opens, "Copy" is the
-	// fallback if the clipboard is momentarily held by another app).
-	_ = clipboardSetText(text)
+	// fallback if the clipboard is momentarily held by another app). Every row
+	// starts checked, so this is the full block.
+	_ = clipboardSetText(outputText())
 
 	procShowWindow.Call(uintptr(mainHwnd), swShow)
 	procUpdateWindow.Call(uintptr(mainHwnd))
-	procSetFocus.Call(uintptr(editHwnd)) // land the caret in the edit box on open
+	if len(rows) > 0 {
+		procSetFocus.Call(uintptr(rows[0].edit)) // land the caret in the first line
+	}
 	runMessageLoop()
 	return nil
+}
+
+// splitLines cuts the rendered block into the lines the window shows one row
+// each, tolerating either line ending and ignoring a trailing newline (which
+// would otherwise become an empty final row).
+func splitLines(text string) []string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.Trim(text, "\n")
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
 }
 
 // ShowError displays a modal error MessageBox. Used both for the invocation
@@ -109,17 +156,18 @@ func registerWindowClass() error {
 	return nil
 }
 
-// createMainWindow creates the centred top-level window. Its WM_CREATE handler
-// builds the child controls, so on return mainHwnd/editHwnd are populated.
+// createMainWindow creates the centred top-level window, sized to hold every
+// row. Its WM_CREATE handler builds the child controls, so on return mainHwnd
+// and rows are populated.
 func createMainWindow() error {
-	const w, h = 560, 250
+	w, h := windowSize()
 	x, y := centredOrigin(w, h)
 	hwnd, _, _ := procCreateWindowExW.Call(
 		0,
 		uintptr(unsafe.Pointer(classNamePtr)),
 		uintptr(unsafe.Pointer(titleTextPtr)),
 		wsOverlappedWindow,
-		uintptr(x), uintptr(y), w, h,
+		uintptr(x), uintptr(y), uintptr(w), uintptr(h),
 		0, 0, uintptr(hInstance), 0,
 	)
 	if hwnd == 0 {
@@ -127,6 +175,25 @@ func createMainWindow() error {
 	}
 	mainHwnd = windows.HWND(hwnd)
 	return nil
+}
+
+// clientHeight returns the client height needed for n rows plus the bottom bar.
+func clientHeight(n int) int32 {
+	return margin + int32(n)*(rowH+rowGap) + margin + btnH + margin
+}
+
+// windowSize returns the outer window size holding every row: the client size
+// grown by the caption and borders via AdjustWindowRect, so the rows are never
+// clipped by the frame. It is also the minimum size (see wmGetMinMaxInfo) —
+// there is no scrolling, so the window must not shrink below its content.
+func windowSize() (int32, int32) {
+	rc := rect{right: winW, bottom: clientHeight(len(initialLines))}
+	if r, _, _ := procAdjustWindowRect.Call(
+		uintptr(unsafe.Pointer(&rc)), wsOverlappedWindow, 0,
+	); r == 0 {
+		return winW, rc.bottom // frame metrics unavailable: close enough
+	}
+	return rc.right - rc.left, rc.bottom - rc.top
 }
 
 // centredOrigin returns the top-left placing a w×h window at screen centre,
@@ -151,9 +218,17 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	case wmSize:
 		layoutChildren(windows.HWND(hwnd))
 		return 0
+	case wmGetMinMaxInfo:
+		clampMinSize(lParam)
+		return 0
 	case wmCommand:
-		if loWord(wParam) == idCopy {
-			_ = clipboardSetText(editText())
+		switch id := loWord(wParam); {
+		case id == idCopy:
+			_ = clipboardSetText(outputText())
+		case isRowCheckID(id):
+			// A toggle changes what the block *is*, so the clipboard follows
+			// it immediately — see the package-level note above.
+			_ = clipboardSetText(outputText())
 		}
 		return 0
 	case wmDestroy:
@@ -164,22 +239,16 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	return ret
 }
 
-// onCreate builds the multiline edit (pre-filled) and the Copy button, applies
-// the GUI font, and lays them out.
+// onCreate builds one checkbox+edit row per rendered line plus the Copy button
+// and version label, applies the GUI font, and lays them out.
 func onCreate(hwnd windows.HWND) {
 	font, _, _ := procGetStockObject.Call(defaultGUIFont)
 	guiFont = font
 
-	edit, _, _ := procCreateWindowExW.Call(
-		0,
-		uintptr(unsafe.Pointer(editClassPtr)),
-		uintptr(unsafe.Pointer(editTextPtr)),
-		wsChild|wsVisible|wsBorder|wsVScroll|esMultiline|esAutoVScroll|esWantReturn,
-		0, 0, 0, 0,
-		uintptr(hwnd), idEdit, uintptr(hInstance), 0,
-	)
-	editHwnd = windows.HWND(edit)
-	procSendMessageW.Call(edit, wmSetFont, guiFont, 1)
+	rows = make([]row, 0, len(initialLines))
+	for i, line := range initialLines {
+		rows = append(rows, createRow(hwnd, i, line))
+	}
 
 	btn, _, _ := procCreateWindowExW.Call(
 		0,
@@ -208,17 +277,72 @@ func onCreate(hwnd windows.HWND) {
 	layoutChildren(hwnd)
 }
 
-// layoutChildren positions the edit to fill the window above a bottom-right Copy
-// button, re-run on every WM_SIZE so the window stays usable when resized.
+// createRow builds the i-th line's checkbox (label-less, checked: every line is
+// included until the user says otherwise) and its single-line edit.
+func createRow(hwnd windows.HWND, i int, line string) row {
+	check, _, _ := procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(buttonClass)),
+		uintptr(unsafe.Pointer(emptyTextPtr)),
+		wsChild|wsVisible|wsTabStop|bsAutoCheckbox,
+		0, 0, 0, 0,
+		uintptr(hwnd), uintptr(idCheckBase+i), uintptr(hInstance), 0,
+	)
+	procSendMessageW.Call(check, bmSetCheck, bstChecked, 0)
+	procSendMessageW.Call(check, wmSetFont, guiFont, 1)
+
+	edit, _, _ := procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(editClassPtr)),
+		uintptr(unsafe.Pointer(mustUTF16Ptr(line))),
+		wsChild|wsVisible|wsTabStop|wsBorder|esAutoHScroll,
+		0, 0, 0, 0,
+		uintptr(hwnd), uintptr(idEditBase+i), uintptr(hInstance), 0,
+	)
+	procSendMessageW.Call(edit, wmSetFont, guiFont, 1)
+
+	return row{check: windows.HWND(check), edit: windows.HWND(edit)}
+}
+
+// isRowCheckID reports whether a WM_COMMAND id belongs to a row checkbox.
+func isRowCheckID(id uint16) bool {
+	return id >= idCheckBase && int(id) < idCheckBase+len(rows)
+}
+
+// layoutChildren stacks the rows from the top and puts the version label and
+// Copy button in the bottom bar. Re-run on every WM_SIZE so the window stays
+// usable when resized; the rows keep their height and only the edits stretch.
 func layoutChildren(hwnd windows.HWND) {
 	var rc rect
 	procGetClientRect.Call(uintptr(hwnd), uintptr(unsafe.Pointer(&rc)))
-	const margin, btnW, btnH, verW = 8, 90, 28, 260
 	w, h := rc.right, rc.bottom
 
-	moveWindow(editHwnd, margin, margin, w-2*margin, h-3*margin-btnH)
+	editX := int32(margin + checkW + checkGap)
+	editW := w - editX - margin
+	if editW < 40 {
+		editW = 40
+	}
+	for i, r := range rows {
+		y := margin + int32(i)*(rowH+rowGap)
+		moveWindow(r.check, margin, y, checkW, rowH)
+		moveWindow(r.edit, editX, y, editW, rowH)
+	}
 	moveWindow(verHwnd, margin, h-margin-btnH, verW, btnH)
 	moveWindow(copyHwnd, w-margin-btnW, h-margin-btnH, btnW, btnH)
+}
+
+// clampMinSize answers WM_GETMINMAXINFO with the size that shows every row, so
+// the window cannot be dragged smaller than its contents (there is no
+// scrolling; a shrunk window would simply hide rows behind the bottom bar).
+// lParam points at a MINMAXINFO; it is read and written through RtlMoveMemory
+// rather than a uintptr→unsafe.Pointer cast, which vet rightly flags.
+func clampMinSize(lParam uintptr) {
+	var mmi minMaxInfo
+	size := unsafe.Sizeof(mmi)
+	procRtlMoveMemory.Call(uintptr(unsafe.Pointer(&mmi)), lParam, size)
+	mmi.ptMinTrackSize.x, mmi.ptMinTrackSize.y = windowSize()
+	procRtlMoveMemory.Call(lParam, uintptr(unsafe.Pointer(&mmi)), size)
+	runtime.KeepAlive(mmi)
 }
 
 // moveWindow repositions a child control.
@@ -229,20 +353,44 @@ func moveWindow(h windows.HWND, x, y, w, ht int32) {
 	procMoveWindow.Call(uintptr(h), uintptr(x), uintptr(y), uintptr(w), uintptr(ht), 1)
 }
 
-// editText reads the current (possibly edited) contents of the edit control.
-func editText() string {
-	n, _, _ := procGetWindowTextLengthW.Call(uintptr(editHwnd))
+// outputText builds the text to copy: the current (possibly edited) contents of
+// every checked row, in window order, joined by newlines. An unchecked row is
+// dropped whole — no blank line left behind, the same missing-value rule the
+// renderer applies to empty sections.
+func outputText() string {
+	var out []string
+	for _, r := range rows {
+		if !isChecked(r.check) {
+			continue
+		}
+		out = append(out, controlText(r.edit))
+	}
+	return strings.Join(out, "\n")
+}
+
+// isChecked reports whether a checkbox is ticked.
+func isChecked(h windows.HWND) bool {
+	state, _, _ := procSendMessageW.Call(uintptr(h), bmGetCheck, 0, 0)
+	return state == bstChecked
+}
+
+// controlText reads the current (possibly edited) contents of a control.
+func controlText(h windows.HWND) string {
+	n, _, _ := procGetWindowTextLengthW.Call(uintptr(h))
 	if n == 0 {
 		return ""
 	}
 	buf := make([]uint16, n+1)
-	procGetWindowTextW.Call(uintptr(editHwnd), uintptr(unsafe.Pointer(&buf[0])), n+1)
+	procGetWindowTextW.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), n+1)
 	runtime.KeepAlive(buf)
 	return windows.UTF16ToString(buf)
 }
 
 // runMessageLoop pumps messages until WM_QUIT. Esc closes the window even while
-// the edit control has focus (the control would otherwise swallow the key).
+// an edit has focus (the control would otherwise swallow the key), and is
+// checked before IsDialogMessage, which would also consume it. IsDialogMessage
+// gives the rows keyboard navigation — Tab between controls, Space to toggle a
+// checkbox — without which the new checkboxes would be mouse-only.
 func runMessageLoop() {
 	var m msg
 	for {
@@ -253,6 +401,11 @@ func runMessageLoop() {
 		}
 		if m.message == wmKeyDown && m.wParam == vkEscape {
 			procDestroyWindow.Call(uintptr(mainHwnd))
+			continue
+		}
+		if handled, _, _ := procIsDialogMessageW.Call(
+			uintptr(mainHwnd), uintptr(unsafe.Pointer(&m)),
+		); handled != 0 {
 			continue
 		}
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))

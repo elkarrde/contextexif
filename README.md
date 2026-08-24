@@ -5,8 +5,8 @@ A single Go binary for Windows: a right-click Explorer context-menu action on
 as an emoji-labelled text block, and shows it in a small editable window that
 auto-copies to the clipboard.
 
-Nothing is ever written back to the image file. The window's edit box is for
-optional tweaks before copying — it does not touch the JPEG.
+Nothing is ever written back to the image file. The window's checkboxes and edit
+boxes only shape what lands on the clipboard — they do not touch the JPEG.
 
 ```
 📷: Pentax MX
@@ -24,8 +24,10 @@ optional tweaks before copying — it does not touch the JPEG.
 2. contextexif parses the file's metadata (see [Metadata sources](#metadata-sources)).
 3. It renders the configured sections as an emoji-labelled block.
 4. A small window opens with the block pre-filled and **already copied to the
-   clipboard**. Edit if you like, press **Copy** to re-copy, `Esc` or close to
-   exit.
+   clipboard** — one line per row, each with a checkbox in front of it. Untick
+   a line (the `©` line, say) to leave it out: the clipboard updates on the
+   spot. Edit any line if you like, press **Copy** to re-copy, `Esc` or close
+   to exit.
 
 The block is meant to be pasted straight into a caption, post, or notes field.
 
@@ -111,7 +113,7 @@ by `wine-check.sh`, which runs the real cross-compiled `.exe` under Wine:
 ```
 
 It builds the `.exe`, opens the window, drives it with `xdotool`, reads the
-clipboard back with `xclip`, and inspects the prefix's `user.reg` — 20 checks in
+clipboard back with `xclip`, and inspects the prefix's `user.reg` — 23 checks in
 all. The copied block is diffed against the **host** build's output, so the two
 builds of the shared parse/format core cannot drift apart unnoticed.
 

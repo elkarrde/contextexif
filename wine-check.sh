@@ -260,6 +260,18 @@ wait_clip() { # wait_clip <substring> <seconds>
 	return 1
 }
 
+# wait_clip_gone is the inverse: wait for a substring to disappear from the
+# clipboard (a line unchecked in the window is re-copied without it).
+wait_clip_gone() { # wait_clip_gone <substring> <seconds>
+	local n=0
+	while [ "$n" -lt "$((${2:-10} * 4))" ]; do
+		clip | grep -qF -- "$1" || return 0
+		sleep 0.25
+		n=$((n + 1))
+	done
+	return 1
+}
+
 # press_until sends a key to our window until the window goes away. Retried
 # because these checks drive the real display: a screensaver, a notification, or
 # anything else that grabs focus mid-run can swallow a single keypress, which
@@ -360,13 +372,16 @@ if wait_window 20; then
 		bad "clipboard was not populated on open"
 	fi
 
-	# Copy must re-copy the *edited* text. The message loop has no
-	# IsDialogMessage, so Tab/Enter never reach the button — it has to be a
-	# real click. layoutChildren() fixes the geometry: margin 8, button 90x28
-	# in the bottom-right, so its centre is always (W-53, H-22) client-relative.
+	# Copy must re-copy the *edited* text. layoutChildren() fixes the geometry:
+	# margin 8, rows of 24 with a 4px gap stacked from the top (checkbox column
+	# 20 wide, then the edit), and a 90x28 button in the bottom-right, so the
+	# button centre is always (W-53, H-22) client-relative and row i's controls
+	# sit at y = 8 + i*28 + 12. The click is deliberate rather than Tab+Enter:
+	# the keyboard route works now (IsDialogMessage), but a real click is what
+	# an Explorer user does, and it exercises the layout arithmetic too.
 	MARK="WINE-CHECK-$$"
 	xdotool windowactivate --sync "$ID"
-	xdotool mousemove --window "$ID" 200 60 click 1
+	xdotool mousemove --window "$ID" 200 20 click 1 # first row's edit
 	xdotool key --clearmodifiers ctrl+End
 	xdotool type --delay 30 " $MARK"
 	sleep 1
@@ -383,6 +398,31 @@ if wait_window 20; then
 		ok "Copy re-copies the edited text"
 	else
 		bad "Copy did not pick up the edit"
+	fi
+
+	# Per-line checkboxes: unchecking a line drops it from the copy, and the
+	# toggle re-copies on its own (no Copy click) — Esc after unchecking must
+	# not paste the line you just excluded. The last row is the target; its
+	# checkbox centre is (18, 8 + (N-1)*28 + 12).
+	NLINES="$(wc -l <"$WORK/expected.txt")"
+	CB_Y=$((8 + (NLINES - 1) * 28 + 12))
+	xdotool windowactivate --sync "$ID"
+	xdotool mousemove --window "$ID" 18 "$CB_Y" click 1
+	if wait_clip_gone "$EXPECT_LAST" 15; then
+		ok "unchecking a line re-copies without it"
+	else
+		bad "unchecking the last line left it on the clipboard"
+	fi
+	if clip | grep -qF "$MARK"; then
+		ok "the other lines (and their edits) survive the toggle"
+	else
+		bad "unchecking one line lost the rest of the block"
+	fi
+	xdotool mousemove --window "$ID" 18 "$CB_Y" click 1
+	if wait_clip "$EXPECT_LAST" 15; then
+		ok "re-checking a line puts it back"
+	else
+		bad "re-checked line did not return to the clipboard"
 	fi
 
 	if press_until Escape 6; then
@@ -405,7 +445,7 @@ if wait_window 20; then
 else
 	bad "window never appeared"
 	kill $WINPID 2>/dev/null
-	skip "clipboard, Copy, and Esc checks (no window)"
+	skip "clipboard, checkbox, Copy, and Esc checks (no window)"
 fi
 
 say "4. HKCU registration"

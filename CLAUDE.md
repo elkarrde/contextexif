@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status: scaffolded; portable core works, platform delivery is stubbed
 
-The Go project builds for both host and Windows and is **v1-complete and verified on Windows**: the **parse/format core**, the **HKCU context-menu registration**, and the **Win32 editable window + clipboard** are all implemented behind the build-tag split, and both the registration and the editable window are confirmed working on a real Windows box (2026-07-08). See `STATUS.md` for the per-component breakdown. The numeric EXIF fallbacks (`resolveExifFallback` + `internal/meta/exifnum.go`), the HKCU registration (`internal/shellmenu/register_windows.go` + `keys.go`), and the window (`internal/ui/present_windows.go` + `win32_windows.go`) are all implemented. The window is captioned `<file> · ContextEXIF`, carries a `ContextEXIF <version>` label, and closes on Esc.
+The Go project builds for both host and Windows and is **v1-complete and verified on Windows**: the **parse/format core**, the **HKCU context-menu registration**, and the **Win32 editable window + clipboard** are all implemented behind the build-tag split, and both the registration and the editable window are confirmed working on a real Windows box (2026-07-08). See `STATUS.md` for the per-component breakdown. The numeric EXIF fallbacks (`resolveExifFallback` + `internal/meta/exifnum.go`), the HKCU registration (`internal/shellmenu/register_windows.go` + `keys.go`), and the window (`internal/ui/present_windows.go` + `win32_windows.go`) are all implemented. The window is captioned `<file> · ContextEXIF`, shows one row per rendered line (include checkbox + editable line), carries a `ContextEXIF <version>` label, and closes on Esc.
 
 The design intent lives in the handoff docs under `docs/` — read them before changing behavior, as they cross-reference each other:
 
@@ -17,7 +17,7 @@ The design intent lives in the handoff docs under `docs/` — read them before c
 
 A single Go binary for **Windows only**: a right-click Explorer context-menu action on `.jpg`/`.jpeg` files that reads a photo's film-photography metadata, formats it as an emoji-labelled text block, and shows it in a small editable window that auto-copies to the clipboard.
 
-End-to-end flow: Explorer invokes the exe with one JPEG path → parse metadata → render sections per config → show editable window (copies to clipboard **on open**; the edit box is for optional tweaks; "Copy" re-copies the edited text). Nothing is ever written back to the image file.
+End-to-end flow: Explorer invokes the exe with one JPEG path → parse metadata → render sections per config → show editable window (copies to clipboard **on open**, every line checked; each line has a checkbox that includes/excludes it — a toggle re-copies immediately — and an edit box for optional tweaks; "Copy" re-copies the checked, edited text). Nothing is ever written back to the image file.
 
 The same binary self-registers: `-install` / `-uninstall` write the `HKCU` registry keys. No installer, no admin.
 
@@ -77,13 +77,13 @@ GOPROXY=off go build ./...            # host build, offline from vendor/
 GOPROXY=off go test ./...             # tests (config, render, comments parse)
 go vet ./...
 GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o contextexif.exe ./cmd/contextexif   # the shipped binary; -H=windowsgui = no console flash
-./wine-check.sh                       # run the shipped .exe under Wine (20 checks); --setup assembles the Wine tree
+./wine-check.sh                       # run the shipped .exe under Wine (23 checks); --setup assembles the Wine tree
 ```
 
 **The Windows half is testable on Linux — use it before asking for a Windows round trip.** `wine-check.sh` runs the real `.exe` under Wine and asserts the window, clipboard, argv, and HKCU-registration contracts that `go test` cannot reach; it also diffs the copied block against the host build's output, so the two builds of the shared core cannot drift. It needs Wine **>= 9** (Go 1.21+ requires `ProcessPrng` from `bcryptprimitives.dll`; older Wine panics in `runtime.osinit()` before `main`, which looks like an app crash but is not), plus `xdotool`, `xclip`, and an X display. It does **not** prove Explorer honours the keys — only that they are correct; that one check still needs the Windows box.
 
 Two behaviours to know before touching the window or the script, both learned the hard way:
-- `runMessageLoop` has no `IsDialogMessage`, so **Tab and Enter never reach the Copy button** — only a real mouse click raises `WM_COMMAND`. `layoutChildren` fixes the geometry (margin 8, button 90×28, bottom-right), so the button centre is always `(W-53, H-22)` in client coordinates; the script derives the click from that rather than hardcoding pixels.
+- `runMessageLoop` runs `IsDialogMessage` (added with the per-line checkboxes, which would otherwise be mouse-only), so Tab moves between rows and Space toggles a checkbox; Esc is still checked *before* it, or the dialog handling would swallow the key. `layoutChildren` owns all geometry (margin 8, rows 24 high with a 4px gap stacked from the top, checkbox column 20 wide, button 90×28 bottom-right), so the button centre is always `(W-53, H-22)` and row *i* sits at `y = 8 + i*28`; the script derives its clicks from that rather than hardcoding pixels. The window sizes itself to its rows and refuses (`WM_GETMINMAXINFO`) to shrink below them — there is no scrolling.
 - Wine publishes the X clipboard selection **lazily** and re-asserts ownership over anything you seed, so a read taken right after a copy can show stale data. Poll for the expected content instead of reading once. Likewise `user.reg` is written lazily — run `wineserver -k` before grepping it.
 
 After bumping the `exifscalpel` version in `go.mod`, re-run `go mod tidy && go mod vendor` and commit `vendor/`.

@@ -10,12 +10,17 @@
 // cross-platform parse/format core can be exercised during development.
 //
 // The window contract (Windows), per docs/DESIGN.md:
-//   - A single window: a multiline textbox pre-filled with the block, a "Copy"
-//     button, and Cancel/close. No menu bar, no in-app settings.
-//   - The block is copied to the clipboard immediately on open, so click-away
-//     or Esc is enough when the default output is wanted.
-//   - "Copy" re-copies the current textbox contents (the user's edits), never
-//     the original parse. Nothing is written back to the image file.
+//   - A single window: one row per rendered line — an include checkbox and an
+//     editable textbox holding that line — plus a "Copy" button and
+//     Cancel/close. No menu bar, no in-app settings.
+//   - The block is copied to the clipboard immediately on open with every line
+//     checked, so click-away or Esc is enough when the default output is
+//     wanted.
+//   - Unchecking a line drops it from the copy (the Copyright line, say) and
+//     re-copies straight away, so Esc after a toggle still pastes what the
+//     window shows as selected.
+//   - "Copy" re-copies the current selection and edits, never the original
+//     parse. Nothing is written back to the image file.
 package ui
 
 // Present shows text to the user and copies it to the clipboard per the window

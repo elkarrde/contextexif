@@ -131,9 +131,11 @@ See `config.default.toml` in this folder for the concrete draft.
 
 ## Editable window (the UX Neven confirmed)
 
-- Single window: multiline textbox pre-filled with the formatted block, "Copy" button, "Cancel"/close.
-- Auto-copies to clipboard **on open** as well — so if you just want the default output, click-away/Esc is enough; the edit box is there for the cases where you want to tweak before pasting (add a push/pull note, fix a typo, etc.).
-- "Copy" button re-copies whatever's currently in the textbox (i.e. copies your edits, not the original parse).
+- Single window: one row per rendered line — an **include checkbox** and a textbox holding that line — plus a "Copy" button and "Cancel"/close.
+- Auto-copies to clipboard **on open** as well, with every line checked — so if you just want the default output, click-away/Esc is enough; the edit boxes are there for the cases where you want to tweak before pasting (add a push/pull note, fix a typo, etc.).
+- **Per-line checkboxes** decide what the copy contains: unchecking a line (the `©` line before posting somewhere public, say) leaves it out, with no blank line where it was — the same missing-value rule the renderer applies to empty sections. The line stays visible and editable, so re-checking puts it back.
+- A toggle **re-copies immediately**, on the same reasoning as the auto-copy on open: unchecking a line is a decision about what the clipboard should hold, and unchecking Copyright then pressing Esc must not paste the copyright anyway. Typing does *not* re-copy — an edit in progress is not a decision yet.
+- "Copy" button re-copies whatever is currently checked, textbox contents included (i.e. copies your edits, not the original parse).
 - No other chrome — no menu bar, no settings UI inside the app itself (settings live in `config.toml`, edited directly).
 
 ---
