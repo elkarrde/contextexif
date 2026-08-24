@@ -17,7 +17,15 @@
 ## Open
 
 - Comments-block and XMP reading are validated end-to-end via the CLI on `masterdata/testdata` (a sibling repo, not committed here) and unit-tested (verbatim ExifNotes block; synthetic AnalogExif property sets); a small committed `testdata/` fixture exercising the full JPEG→XMP path in `go test` would still be worth adding.
-- Dependency is on the published `exifscalpel v0.3.1` (v0.3.0 was skipped) via the module proxy — no `replace`, `vendor/` committed. **Windows testing constraint:** the target Windows box has no Go toolkit, so the Windows-only pieces (registration, window) must be delivered as a cross-compiled `.exe` for manual verification there.
+- Dependency is on the published `exifscalpel v0.3.1` (v0.3.0 was skipped) via the module proxy — no `replace`, `vendor/` committed. **Windows testing constraint (much reduced):** the target Windows box still has no Go toolkit, so a cross-compiled `.exe` is still what gets delivered there — but the round trip is no longer needed for every change. `./wine-check.sh` now exercises the shipped `.exe` on Linux under Wine (see below); only real Explorer shell integration still requires the Windows box.
+
+## Done — the `.exe` is testable on Linux (`wine-check.sh`)
+
+Shipped 2026-08-24. `./wine-check.sh` runs the cross-compiled `.exe` under Wine and asserts 20 checks across the Windows-only half that `go test` cannot reach: `/version` + `/help` (including that `flagPrefix` prints the `/` style, which no host build can show), the argv contract (zero and two args → error dialog, exit 2), the editable window (caption, auto-copy on open, that typing alone does *not* touch the clipboard, that **Copy** re-copies edits, Esc closing, exit 0, clipboard surviving process exit), and the HKCU registration (4 verb keys, `MultiSelectModel=Document`, the `"<exe>" "%1"` command, install/uninstall idempotency). The clipboard block is diffed against the **host** build's output, so any divergence between the two builds of the shared parse/format core is a failure.
+
+Requires Wine **>= 9** — Go 1.21+ needs `ProcessPrng` from `bcryptprimitives.dll`, and older Wine panics in `runtime.osinit()` before `main`, which reads like an app crash but is not. `--setup` assembles a suitable tree from `wine-stable-amd64` plus the loader deb; see the script header for the traps involved. Verified in both directions: 20/20 on the real `.exe`, and 0/14 (no false passes) when deliberately pointed at a non-Windows binary.
+
+What it does **not** cover: whether Explorer actually honours the keys. That is still a manual check on the Windows box, but only when the registration changes.
 
 ## Done — XMP AnalogExif reading (preferred source)
 

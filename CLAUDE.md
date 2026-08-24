@@ -65,6 +65,7 @@ internal/meta/               parse contract: xmp.go (preferred XMP AnalogExif + 
 internal/render/             config-driven section renderer (pure; missing-value rule lives here)
 internal/shellmenu/          context-menu registration — keys.go (pure HKCU path/value builders, tested),
                              register_windows.go (real registry writes) / register_other.go (per-file-manager note)
+wine-check.sh                runs the shipped .exe under Wine on Linux: window, clipboard, argv, HKCU keys
 internal/ui/                 the editable window — present_windows.go + win32_windows.go (real Win32 window,
                              clipboard, MessageBox) / present_other.go (stdout dev fallback)
 ```
@@ -76,7 +77,14 @@ GOPROXY=off go build ./...            # host build, offline from vendor/
 GOPROXY=off go test ./...             # tests (config, render, comments parse)
 go vet ./...
 GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o contextexif.exe ./cmd/contextexif   # the shipped binary; -H=windowsgui = no console flash
+./wine-check.sh                       # run the shipped .exe under Wine (20 checks); --setup assembles the Wine tree
 ```
+
+**The Windows half is testable on Linux — use it before asking for a Windows round trip.** `wine-check.sh` runs the real `.exe` under Wine and asserts the window, clipboard, argv, and HKCU-registration contracts that `go test` cannot reach; it also diffs the copied block against the host build's output, so the two builds of the shared core cannot drift. It needs Wine **>= 9** (Go 1.21+ requires `ProcessPrng` from `bcryptprimitives.dll`; older Wine panics in `runtime.osinit()` before `main`, which looks like an app crash but is not), plus `xdotool`, `xclip`, and an X display. It does **not** prove Explorer honours the keys — only that they are correct; that one check still needs the Windows box.
+
+Two behaviours to know before touching the window or the script, both learned the hard way:
+- `runMessageLoop` has no `IsDialogMessage`, so **Tab and Enter never reach the Copy button** — only a real mouse click raises `WM_COMMAND`. `layoutChildren` fixes the geometry (margin 8, button 90×28, bottom-right), so the button centre is always `(W-53, H-22)` in client coordinates; the script derives the click from that rather than hardcoding pixels.
+- Wine publishes the X clipboard selection **lazily** and re-asserts ownership over anything you seed, so a read taken right after a copy can show stale data. Poll for the expected content instead of reading once. Likewise `user.reg` is written lazily — run `wineserver -k` before grepping it.
 
 After bumping the `exifscalpel` version in `go.mod`, re-run `go mod tidy && go mod vendor` and commit `vendor/`.
 

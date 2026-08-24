@@ -99,6 +99,32 @@ clipboard are Windows-specific (behind a `_windows.go` / `_other.go` build-tag
 split). On non-Windows, the app prints the block to stdout so the core is
 runnable during development.
 
+## Testing the Windows build on Linux
+
+`go test` covers the cross-platform core. The Windows-only half — the editable
+window, the clipboard, the argv contract, and the HKCU registration — is covered
+by `wine-check.sh`, which runs the real cross-compiled `.exe` under Wine:
+
+```sh
+./wine-check.sh            # run the checks
+./wine-check.sh --setup    # assemble a usable Wine tree first, then run
+```
+
+It builds the `.exe`, opens the window, drives it with `xdotool`, reads the
+clipboard back with `xclip`, and inspects the prefix's `user.reg` — 20 checks in
+all. The copied block is diffed against the **host** build's output, so the two
+builds of the shared parse/format core cannot drift apart unnoticed.
+
+Requirements: `xdotool`, `xclip`, an X display, and Wine **9 or newer**. Older
+Wine fails before `main` with `bcryptprimitives.dll not found`, because Go 1.21+
+needs `ProcessPrng` from it — that is a Wine version problem, not an app bug.
+`--setup` builds a suitable tree from `wine-stable-amd64` plus the loader deb
+(roughly 1.6 GB in `~/.cache/contextexif-wine`; override with `WINE_WORK`).
+
+What this does **not** prove is that Explorer honours the registry keys — only
+that the keys are correct. Real shell integration still needs a Windows box, but
+only when the registration changes rather than on every code change.
+
 ## Status
 
 v1-complete and verified on Windows (2026-07-08): parse/format core, HKCU
