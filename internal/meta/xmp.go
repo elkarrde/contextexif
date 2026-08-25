@@ -25,8 +25,8 @@ import (
 // prefix a file happens to bind, so only the URIs below are load-bearing.
 const (
 	nsAnalogExif = "http://analogexif.sourceforge.net/ns/" // AnalogExif film schema
-	nsAux        = "http://ns.adobe.com/exif/1.0/aux/"      // aux:Lens
-	nsMSPhoto    = "http://ns.microsoft.com/photo/1.0/"     // MicrosoftPhoto:LensModel
+	nsAux        = "http://ns.adobe.com/exif/1.0/aux/"     // aux:Lens
+	nsMSPhoto    = "http://ns.microsoft.com/photo/1.0/"    // MicrosoftPhoto:LensModel
 )
 
 // xmpWant is the set of XMP scalars we read: the AnalogExif fields that map onto
