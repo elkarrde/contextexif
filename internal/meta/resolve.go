@@ -25,7 +25,8 @@ const (
 	tagCopyright uint16 = 0x8298 // IFD0 Copyright        -> Copyright
 	tagLensModel uint16 = 0xA434 // Exif sub-IFD LensModel -> Lens
 
-	// Numeric fallbacks, deferred in this scaffold — see resolveExifFallback.
+	// Numeric fallbacks: decoded from RATIONAL/SHORT in exifnum.go and applied
+	// (fill-only) by resolveExifFallback.
 	tagExposureTime uint16 = 0x829A // RATIONAL  -> Exposure
 	tagFNumber      uint16 = 0x829D // RATIONAL  -> Aperture
 	tagISOSpeed     uint16 = 0x8827 // SHORT     -> EI

@@ -2,13 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Project status: scaffolded; portable core works, platform delivery is stubbed
+## Project status: v1-complete and verified on Windows
 
 The Go project builds for both host and Windows and is **v1-complete and verified on Windows**: the **parse/format core**, the **HKCU context-menu registration**, and the **Win32 editable window + clipboard** are all implemented behind the build-tag split, and both the registration and the editable window are confirmed working on a real Windows box (2026-07-08). See `STATUS.md` for the per-component breakdown. The numeric EXIF fallbacks (`resolveExifFallback` + `internal/meta/exifnum.go`), the HKCU registration (`internal/shellmenu/register_windows.go` + `keys.go`), and the window (`internal/ui/present_windows.go` + `win32_windows.go`) are all implemented. The window is captioned `<file> · ContextEXIF`, shows one row per rendered line (include checkbox + editable line), carries a `ContextEXIF <version>` label, and closes on Esc.
 
 The design intent lives in the handoff docs under `docs/` — read them before changing behavior, as they cross-reference each other:
 
 - `docs/DESIGN.md` — the feature spec and the *why* behind every decision (parse fallbacks, section rules, Windows invocation contract, open questions and their resolutions).
+- `docs/ROADMAP.md` — the single index of everything deferred (v2/v3 features, the Linux CLI, the cross-repo format obligations, the open test-fixture debt). Check it before proposing or planning unbuilt work; the detailed rationale stays in the docs it points at.
+- `docs/LINUX.md` — the *deferred* Linux delivery plan: a CLI that copies via `xclip` (not a port of the Win32 window), plus what a Thunar/Xfce and other file-manager context-menu entry would take. Parked, not scheduled; read it before answering "could this run on Linux?" again.
 - `docs/examples.txt` — real-world reference output (Neven's actual usage), the informal variety the formatter standardizes.
 
 `config.default.toml` stays at the repo root (not under `docs/`) because it is a live embedded source file, not just documentation: `embed.go` pulls it in via `go:embed`, which cannot reach a parent or sibling directory. It is the concrete section configuration — the exact keys, emoji, field lists, joiners, and `source`/`label_prefix`/`order` attributes here *are* the rendering behavior — decoded by `config.go` in the root package.
@@ -54,7 +56,8 @@ contextexif is the **reader** half of a metadata format shared with a not-yet-bu
 Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel` / `tidy-exif` / `lapis` and following their conventions: the shared metadata engine is `codeberg.org/elkarrde/exifscalpel` (its `jpeg` + `exif` + `xmp` packages), every `.go` file carries the `SPDX-License-Identifier: MPL-2.0` + Exhibit A header, and the project is **MPL-2.0**. The only other dependency is `golang.org/x/sys/windows` (pinned to v0.30.0 — the last release supporting Go 1.22; v0.31+ requires 1.23), used by the Windows registration (`.../registry`) and the editable window/clipboard (the windowing + clipboard entry points not wrapped by the package are bound via `LazyProc`); it is pure Go, so "no cgo, no run-time deps" still holds. `vendor/` is committed so builds are offline and the shipped binary stays one self-contained file.
 
 ```
-docs/                        handoff docs: DESIGN.md (spec + rationale), examples.txt (reference output)
+docs/                        handoff docs: DESIGN.md (spec + rationale), ROADMAP.md (all deferred work),
+                             LINUX.md (deferred Linux plan), examples.txt (reference output)
 config.default.toml          canonical config, embedded via embed.go — must stay at root for go:embed
 config.go                    root pkg: Config/Section model + Load (override → OverridePath → embedded default)
 cmd/contextexif/main.go      entry: argv contract, install/uninstall/version dispatch, read→resolve→render→present

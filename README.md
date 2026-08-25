@@ -139,6 +139,10 @@ implemented and confirmed working on a real Windows box. See
 
 - [docs/DESIGN.md](docs/DESIGN.md) — the feature spec and the rationale behind
   every decision.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — everything considered and not built, in
+  one place: the v2/v3 ideas, the deferred Linux CLI, and the open debt.
+- [docs/LINUX.md](docs/LINUX.md) — the deferred Linux delivery plan (a CLI that
+  copies via `xclip`, plus file-manager context-menu registration).
 - [docs/examples.txt](docs/examples.txt) — real-world reference output.
 - [CLAUDE.md](CLAUDE.md) — architecture notes for contributors.
 
