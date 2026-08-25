@@ -15,7 +15,9 @@ to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   blank line left behind, and re-copies immediately — Esc after a toggle pastes
   what the window shows. Typing still needs the **Copy** button. The window
   sizes itself to its rows, and `IsDialogMessage` makes the checkboxes
-  keyboard-reachable (Tab, Space).
+  keyboard-reachable (Tab, Space). Verified on the real Windows box
+  (2026-08-25): emoji render in colour, and swapping the `.exe` in place picks
+  up the new window with no re-`/install`.
 
 - `wine-check.sh` — runs the shipped Windows `.exe` on Linux under Wine and
   asserts the Windows-only contracts that `go test` cannot reach: the argv
