@@ -50,7 +50,7 @@ contextexif.exe -uninstall
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 `contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.0.1.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.1.0.exe`.
 
 ## Metadata sources
 

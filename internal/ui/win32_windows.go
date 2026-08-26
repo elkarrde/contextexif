@@ -49,6 +49,8 @@ var (
 	procIsDialogMessageW     = user32.NewProc("IsDialogMessageW")
 	procAdjustWindowRect     = user32.NewProc("AdjustWindowRect")
 	procLoadCursorW          = user32.NewProc("LoadCursorW")
+	procGetSysColor          = user32.NewProc("GetSysColor")
+	procGetSysColorBrush     = user32.NewProc("GetSysColorBrush")
 	procOpenClipboard        = user32.NewProc("OpenClipboard")
 	procEmptyClipboard       = user32.NewProc("EmptyClipboard")
 	procSetClipboardData     = user32.NewProc("SetClipboardData")
@@ -62,6 +64,8 @@ var (
 	procRtlMoveMemory    = kernel32.NewProc("RtlMoveMemory")
 
 	procGetStockObject = gdi32.NewProc("GetStockObject")
+	procSetBkColor     = gdi32.NewProc("SetBkColor")
+	procSetTextColor   = gdi32.NewProc("SetTextColor")
 )
 
 // Win32 constants (only those used here).
@@ -95,15 +99,23 @@ const (
 	wmCommand       = 0x0111
 	wmKeyDown       = 0x0100
 
-	swShow         = 5
-	vkEscape       = 0x1B
-	cfUnicodeText  = 13
-	gmemMoveable   = 0x0002
-	colorWindow    = 5
-	idcArrow       = 32512
-	defaultGUIFont = 17
-	smCxScreen     = 0
-	smCyScreen     = 1
+	// Sent to the parent before a STATIC — and before a checkbox, which is a
+	// BUTTON that paints its label like one — draws itself, asking for the
+	// background brush to use. DefWindowProc answers with the dialog face
+	// (COLOR_BTNFACE, light grey), which is why an unhandled WM_CTLCOLORSTATIC
+	// leaves grey patches on a COLOR_WINDOW-white window.
+	wmCtlColorStatic = 0x0138
+
+	swShow          = 5
+	vkEscape        = 0x1B
+	cfUnicodeText   = 13
+	gmemMoveable    = 0x0002
+	colorWindow     = 5
+	colorWindowText = 8
+	idcArrow        = 32512
+	defaultGUIFont  = 17
+	smCxScreen      = 0
+	smCyScreen      = 1
 
 	mbOK        = 0x0000
 	mbIconError = 0x0010

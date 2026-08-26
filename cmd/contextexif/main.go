@@ -30,7 +30,12 @@ import (
 	"codeberg.org/elkarrde/contextexif/internal/ui"
 )
 
-const version = "0.0.1"
+// version is the single source of truth for the version the window's footer
+// label and -version print. Bump it with the change that earns it, per the
+// versioning convention in CHANGELOG.md: the minor for anything visible (a
+// window-layout or behaviour change, a change in how metadata is parsed), the
+// patch for a batch of fixes or small tweaks.
+const version = "0.1.0"
 
 func main() {
 	args := os.Args[1:]

@@ -4,7 +4,31 @@ All notable changes to contextexif are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims
 to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Versioning convention
+
+While the project is pre-1.0 the two moving parts are the **minor** and the
+**patch**:
+
+- **Minor** (`0.1.0` → `0.2.0`) — a *significant, visible* change: the window
+  layout or its interaction changes, a feature is added or removed, or the way
+  metadata is read/parsed/rendered changes. Anything that would make a user say
+  "this is not the app I had yesterday".
+- **Patch** (`0.1.0` → `0.1.1`) — a batch of bug fixes, or small tweaks and
+  adjustments that leave the shape of the app alone (a spacing nudge, a wording
+  change, a parse edge case, a doc or test-only change worth shipping).
+
+Bump `version` in `cmd/contextexif/main.go` — the single source, read by
+`-version` and by the window's footer label — in the same commit as the change
+that earns it, and open a matching section here. The `.exe` in `dist/` is named
+after that version, so `README.md` names it too.
+
 ## [Unreleased]
+
+## [0.1.0] — 2026-08-26
+
+The first release under the versioning convention above, and a minor bump
+because the window gained a row of controls per line and the parse layers gained
+their first end-to-end coverage.
 
 ### Added
 
@@ -45,6 +69,16 @@ to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The copied block is diffed against the host build's output, so the two builds
   of the shared parse/format core cannot drift apart unnoticed. Requires Wine
   9 or newer. It does not cover real Explorer shell integration.
+
+### Fixed
+
+- **Grey patches behind the version label and the row checkboxes.** The window
+  paints itself in the window colour (white on the default theme), but STATIC
+  controls and checkboxes ask their parent for a background brush via
+  `WM_CTLCOLORSTATIC`, and `DefWindowProc` answers with the dialog face
+  (`COLOR_BTNFACE`, light grey) — so each of them sat on its own grey rectangle.
+  The window procedure now answers that message itself with the `COLOR_WINDOW`
+  brush and colours, and the client area is one flat surface again.
 
 ## [0.0.1] — 2026-07-08
 

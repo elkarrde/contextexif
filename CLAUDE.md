@@ -46,6 +46,17 @@ The same binary self-registers: `-install` / `-uninstall` write the `HKCU` regis
 
 contextexif is the **reader** half of a metadata format shared with a not-yet-built "roll CLI" **writer**. The format spec ("Metadata Standard.md") lives in an external vault (`Dev Docs/roll CLI/`), *not* in this repo — do not invent a second format. Some keys used here (`Scanner software`, `Location`, film-side `FocalLength`) are not yet in that standard; both `docs/DESIGN.md` and the config header flag them for adding upstream. Keep the reader aligned to that standard's key vocabulary.
 
+## Versioning
+
+`version` in `cmd/contextexif/main.go` is the single source — `-version` prints
+it and the window footer shows it — and the `.exe` in `dist/` plus the README
+line naming it are kept in step with it. The convention (stated in full at the
+top of `CHANGELOG.md`): **bump the minor** for a significant, visible change —
+the window layout or interaction, a feature added or removed, a change in how
+metadata is parsed or rendered; **bump the patch** for a batch of bug fixes or
+small tweaks that leave the shape of the app alone. Bump in the same commit as
+the change, and open the matching `CHANGELOG.md` section.
+
 ## Scope discipline (v1 vs later)
 
 `docs/DESIGN.md` and the config explicitly defer several ideas — do not build them for v1 unless asked:

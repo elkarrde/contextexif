@@ -40,6 +40,7 @@ var (
 	copyHwnd      windows.HWND
 	verHwnd       windows.HWND
 	guiFont       uintptr
+	windowBrush   uintptr  // COLOR_WINDOW brush, answered to WM_CTLCOLORSTATIC
 	rows          []row    // one per rendered line, in render order
 	initialLines  []string // line text, set before window creation
 	titleTextPtr  *uint16  // "<file> · ContextEXIF" caption, set before window creation
@@ -221,6 +222,8 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	case wmGetMinMaxInfo:
 		clampMinSize(lParam)
 		return 0
+	case wmCtlColorStatic:
+		return ctlColorStatic(wParam)
 	case wmCommand:
 		switch id := loWord(wParam); {
 		case id == idCopy:
@@ -343,6 +346,24 @@ func clampMinSize(lParam uintptr) {
 	mmi.ptMinTrackSize.x, mmi.ptMinTrackSize.y = windowSize()
 	procRtlMoveMemory.Call(lParam, uintptr(unsafe.Pointer(&mmi)), size)
 	runtime.KeepAlive(mmi)
+}
+
+// ctlColorStatic answers WM_CTLCOLORSTATIC for the version label and the row
+// checkboxes, which ask their parent how to paint their background. Left to
+// DefWindowProc they get COLOR_BTNFACE — the dialog face — and show as light
+// grey patches on this window, whose class brush is COLOR_WINDOW (white on the
+// default theme). Painting them in the window colours instead makes the window
+// one flat surface. hdc is WM_CTLCOLORSTATIC's wParam; the returned brush is
+// GetSysColorBrush's system-owned one, which must not be deleted.
+func ctlColorStatic(hdc uintptr) uintptr {
+	if windowBrush == 0 {
+		windowBrush, _, _ = procGetSysColorBrush.Call(colorWindow)
+	}
+	bg, _, _ := procGetSysColor.Call(colorWindow)
+	fg, _, _ := procGetSysColor.Call(colorWindowText)
+	procSetBkColor.Call(hdc, bg)
+	procSetTextColor.Call(hdc, fg)
+	return windowBrush
 }
 
 // moveWindow repositions a child control.
