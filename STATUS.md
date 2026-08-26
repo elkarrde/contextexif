@@ -18,8 +18,17 @@
 
 Deferred-by-choice work (v2/v3 features, the Linux CLI, cross-repo format items) is indexed in `docs/ROADMAP.md`; this section is what is open in the *shipped* v1.
 
-- Comments-block and XMP reading are validated end-to-end via the CLI on `masterdata/testdata` (a sibling repo, not committed here) and unit-tested (verbatim ExifNotes block; synthetic AnalogExif property sets); a small committed `testdata/` fixture exercising the full JPEG→XMP path in `go test` would still be worth adding.
 - Dependency is on the published `exifscalpel v0.3.1` (v0.3.0 was skipped) via the module proxy — no `replace`, `vendor/` committed. **Windows testing constraint (much reduced):** the target Windows box still has no Go toolkit, so a cross-compiled `.exe` is still what gets delivered there — but the round trip is no longer needed for every change. `./wine-check.sh` now exercises the shipped `.exe` on Linux under Wine (see below); only real Explorer shell integration still requires the Windows box.
+
+## Done — end-to-end fixture tests (`fixture_test.go`)
+
+Shipped 2026-08-26. The full pipeline `cmd/contextexif` runs — JPEG bytes → XMP AnalogExif → Comments block → standard EXIF → renderer — is now covered by `go test` against four committed fixtures in `testdata/`, closing the gap where every other test fed a parser a string or a synthetic property set and only the CLI-against-`masterdata` run exercised a real file.
+
+The fixtures carry the **real metadata of real photographs with the image data thrown away**: the XMP APP1 verbatim (the AnalogExif source is the subtlest thing the reader does, so it must be real bytes), the EXIF APP1 rebuilt through `exif.Parse`→`Build` — which drops IFD1, and with it the embedded thumbnail, by construction, since `exif.Data` has no IFD1 field — GPS and MakerNote removed explicitly, everything else dropped, and an 8x8 grey JPEG standing in for the photo. 925 KB–7.7 MB originals become 5–11 KB fixtures. `testdata/make_fixtures.go` (build-tag `ignore`, run by hand) regenerates them from the sibling masterdata repo and **refuses to write a fixture that renders differently from the photo it came from**.
+
+Coverage: `scan-xmp-full` (XMP film/developer/scanner, the XMP-only developing temperature, XMP lens, numeric EXIF fallbacks), `scan-xmp-lens-only` (the missing-value rule — whole sections dropped — and IFD0 attribution beating the config defaults), `digital-exif-filter` (filter line, scanner software, full numeric EXIF), `no-exif` (a missing EXIF segment is not an error; attribution defaults still render). Each fixture asserts the specific contract it was chosen for *and* diffs the whole block against a `.golden` (`go test . -update` to refresh), so a careless golden update cannot quietly erase coverage. Verified non-vacuous by mutation: disabling the XMP layer fails all three metadata fixtures on the named assertions, not merely on the goldens.
+
+Tests use `contextexif.Default()`, never `Load()` — otherwise a developer's own `~/.config/contextexif/config.toml` would decide whether the suite passes.
 
 ## Done — the `.exe` is testable on Linux (`wine-check.sh`)
 

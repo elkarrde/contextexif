@@ -42,5 +42,7 @@ go.work.sum
 # Releases
 dist/contextexif*
 
-# Testing dataset
-testdata/*
+# testdata/ is NOT ignored: it holds the committed fixture JPEGs (real metadata,
+# no photograph — see testdata/make_fixtures.go) and the .golden blocks they
+# render to. They are part of the test suite. The large sample photos they are
+# generated from live in the sibling masterdata repo, not here.

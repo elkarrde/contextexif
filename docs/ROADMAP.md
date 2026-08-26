@@ -68,11 +68,9 @@ here:
 
 ## Engineering debt
 
-- **A committed `testdata/` JPEG fixture** exercising the full JPEG → XMP →
-  render path inside `go test`. Today that path is validated by running the CLI
-  against the sibling `masterdata/testdata` repo, which is not committed — so it
-  is not reproducible in CI, and the unit tests cover the parsers with synthetic
-  inputs instead. The single most useful thing on this list. (`STATUS.md` §Open)
+- ~~A committed `testdata/` JPEG fixture exercising the full JPEG → XMP →
+  render path inside `go test`.~~ **Done** (2026-08-26): `fixture_test.go` plus
+  four generated fixtures in `testdata/`. See `STATUS.md`.
 - **The Windows box has no Go toolkit**, so delivery stays a cross-compiled
   `.exe`. `wine-check.sh` covers most of the gap; only real Explorer shell
   integration still needs a manual check there, and only when the registration

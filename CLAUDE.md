@@ -69,6 +69,8 @@ internal/render/             config-driven section renderer (pure; missing-value
 internal/shellmenu/          context-menu registration — keys.go (pure HKCU path/value builders, tested),
                              register_windows.go (real registry writes) / register_other.go (per-file-manager note)
 wine-check.sh                runs the shipped .exe under Wine on Linux: window, clipboard, argv, HKCU keys
+fixture_test.go              end-to-end: testdata JPEG -> Resolve -> Block, vs .golden (go test . -update)
+testdata/                    committed fixtures: real metadata, no photograph; make_fixtures.go regenerates
 internal/ui/                 the editable window — present_windows.go + win32_windows.go (real Win32 window,
                              clipboard, MessageBox) / present_other.go (stdout dev fallback)
 ```
@@ -77,7 +79,9 @@ The `_windows.go` / `_other.go` build-tag split (borrowed from `lapis/internal/t
 
 ```sh
 GOPROXY=off go build ./...            # host build, offline from vendor/
-GOPROXY=off go test ./...             # tests (config, render, comments parse)
+GOPROXY=off go test ./...             # tests (config, render, comments parse, testdata fixtures)
+GOPROXY=off go test . -update         # refresh testdata/*.golden after an intended format change
+GOPROXY=off go run testdata/make_fixtures.go   # regenerate the fixture JPEGs (needs ../masterdata)
 go vet ./...
 GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o contextexif.exe ./cmd/contextexif   # the shipped binary; -H=windowsgui = no console flash
 ./wine-check.sh                       # run the shipped .exe under Wine (23 checks); --setup assembles the Wine tree

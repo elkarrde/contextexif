@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// End-to-end fixture tests: real JPEG bytes in, rendered block out, over the
+// whole pipeline cmd/contextexif runs — jpeg -> XMP AnalogExif -> EXIF Comments
+// block -> standard EXIF -> section renderer. Every other test in this
+// repository feeds a parser a string or a synthetic property set; these are the
+// only ones that start from a file, which is what makes them the regression net
+// for the parse contract as a whole.
+//
+// The fixtures in testdata/ carry the real metadata of real photographs with
+// the image data thrown away. They are generated, not hand-written — see
+// testdata/make_fixtures.go for how, and re-run it if a fixture needs to change.
+//
+// Update the .golden files with:
+//
+//	go test . -update
+//
+// A golden file records the whole block, so it catches any drift. It also makes
+// drift easy to accept by accident, so each fixture additionally asserts the
+// specific contract it was chosen to cover — those assertions are the part
+// -update cannot silently rewrite.
+package contextexif_test
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"codeberg.org/elkarrde/contextexif"
+	"codeberg.org/elkarrde/contextexif/internal/meta"
+	"codeberg.org/elkarrde/contextexif/internal/render"
+)
+
+var update = flag.Bool("update", false, "rewrite testdata/*.golden from the current output")
+
+func TestFixtures(t *testing.T) {
+	tests := []struct {
+		file string
+		// what this fixture exists to prove, asserted independently of the
+		// golden file
+		want   []string
+		absent []string
+	}{
+		{
+			file: "scan-xmp-full.jpg",
+			want: []string{
+				"22.25°C",                          // XMP-only developing temperature
+				"Plustek OpticFilm 8100 + VueScan", // Scanner + ScannerSoftware composed
+				"smc Pentax-M 28mm F2.8",           // lens from XMP, not EXIF LensModel
+				"AgfaPhoto APX 400",                // FilmMaker + Film composed
+				"Adonal 1+50",                      // Developer + DeveloperDilution composed
+				"ƒ/13",                             // numeric EXIF fallback formatting
+				"ISO 400",
+			},
+		},
+		{
+			file: "scan-xmp-lens-only.jpg",
+			want: []string{
+				"Zenza Bronica Zenzanon-PG 1:3.5 80mm", // XMP lens with nothing else
+				"© Neven Falica · All rights reserved", // IFD0 attribution, not the config default
+			},
+			absent: []string{
+				"🎞️",                // no film line
+				"🧪",                 // no developer line
+				"🔬",                 // no scanner line
+				"nfalica@gmail.com", // the config default artist must not win over IFD0
+			},
+		},
+		{
+			file: "digital-exif-filter.jpg",
+			want: []string{
+				"🔴: Black mist 0.25x", // the filter section
+				"PENTAX K-5",          // Make+Model not double-prefixed
+				"1/50",                // ExposureTime as a reciprocal
+				"ƒ/2.8",
+				"ISO 2500",
+				"24mm",
+			},
+		},
+		{
+			// No EXIF segment at all: not an error, and not an empty block —
+			// the attribution defaults from the embedded config still render.
+			file: "no-exif.jpg",
+			want: []string{"© Neven Falica"},
+			absent: []string{
+				"📷", // nothing else has anything to say
+				"🎬",
+			},
+		},
+	}
+
+	// The embedded default config, deliberately not contextexif.Load(): Load
+	// would pick up a developer's own %APPDATA%/~/.config override and make
+	// these tests depend on the machine they run on.
+	cfg, err := contextexif.Default()
+	if err != nil {
+		t.Fatalf("embedded default config: %v", err)
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", tt.file))
+			if err != nil {
+				t.Fatalf("read fixture: %v", err)
+			}
+
+			fields, err := meta.Resolve(data, cfg)
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			got := render.Block(cfg, fields)
+
+			for _, want := range tt.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("block is missing %q\n--- got\n%s", want, got)
+				}
+			}
+			for _, absent := range tt.absent {
+				if strings.Contains(got, absent) {
+					t.Errorf("block unexpectedly contains %q\n--- got\n%s", absent, got)
+				}
+			}
+
+			golden := filepath.Join("testdata", strings.TrimSuffix(tt.file, ".jpg")+".golden")
+			if *update {
+				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+					t.Fatalf("write golden: %v", err)
+				}
+				return
+			}
+			wantBytes, err := os.ReadFile(golden)
+			if err != nil {
+				t.Fatalf("read golden (run: go test . -update): %v", err)
+			}
+			if got != string(wantBytes) {
+				t.Errorf("rendered block differs from %s\n--- want\n%s\n--- got\n%s", golden, wantBytes, got)
+			}
+		})
+	}
+}
+
+// TestFixtureNoRewrite guards the one promise the tool makes about the files it
+// reads: nothing is ever written back. Resolve takes a copy of the bytes, so
+// this is cheap insurance against that changing.
+func TestFixtureNoRewrite(t *testing.T) {
+	path := filepath.Join("testdata", "scan-xmp-full.jpg")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	cfg, err := contextexif.Default()
+	if err != nil {
+		t.Fatalf("embedded default config: %v", err)
+	}
+	data := append([]byte(nil), before...)
+	if _, err := meta.Resolve(data, cfg); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("re-read fixture: %v", err)
+	}
+	if string(before) != string(after) {
+		t.Error("Resolve modified the file on disk")
+	}
+}

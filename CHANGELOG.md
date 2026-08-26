@@ -8,6 +8,16 @@ to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **End-to-end fixture tests** (`fixture_test.go`, `testdata/`). Four committed
+  JPEGs carry the real metadata of real photographs with the image data thrown
+  away — XMP verbatim, EXIF rebuilt without the thumbnail, GPS or MakerNote, an
+  8x8 grey image in place of the photo — so the whole JPEG → XMP → Comments
+  block → EXIF → renderer path runs under `go test` for the first time. They
+  cover the full film path, the missing-value rule, the digital/filter path and
+  a file with no EXIF at all. `testdata/make_fixtures.go` regenerates them from
+  the sibling masterdata repo and refuses to write a fixture that renders
+  differently from its source photo.
+
 - **Per-line include checkboxes in the editable window.** Every rendered line now
   sits in its own row: a checkbox in front, the editable line beside it. All
   start checked, so the auto-copy on open is unchanged; unticking a line (the
