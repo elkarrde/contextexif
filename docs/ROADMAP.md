@@ -70,7 +70,35 @@ here:
 
 - ~~A committed `testdata/` JPEG fixture exercising the full JPEG → XMP →
   render path inside `go test`.~~ **Done** (2026-08-26): `fixture_test.go` plus
-  four generated fixtures in `testdata/`. See `STATUS.md`.
+  nine generated fixtures in `testdata/`. See `STATUS.md`.
+
+### Test data still wanted
+
+Six paths through the reader have never seen a real file, because no photo in
+the library has the shape they need. Neven is collecting them; add each as a
+fixture in `testdata/make_fixtures.go` as it turns up, with an assertion naming
+the branch it covers. Roughly in order of value:
+
+1. **A long exposure, 1 second or slower.** `formatShutter` renders `num >= den`
+   as `2` rather than `1/2`, and every exposure in the library is 1/13 or
+   faster. Any night or bulb frame.
+2. **Stacked filters.** The filter section joins with `" + "`; only one
+   single-filter photo exists. An IR + ND frame, say.
+3. **A lab-developed roll** with `Developed by` recorded — the 🧪 line's first
+   field, never populated by any fixture (only Developer/Temperature/Time are).
+4. **Anything carrying `Location`.** The 🌐 section has never rendered once.
+   ExifNotes does not write the key, so this likely needs hand-tagging — and the
+   key is one of the three not yet in the vault's Metadata Standard (above).
+5. **A file with no Make/Model but an ImageDescription** — the layer-3 last
+   resort, which exists only to avoid an empty camera line and is entirely
+   untested.
+6. **A roll-CLI-vocabulary Comments block** (`Camera:`, `Developed by:`,
+   `Push/Pull:` verbatim). The *designed primary* source, and impossible to
+   capture until roll CLI writes one; hand-writing a UserComment is the only
+   way to cover it sooner.
+
+Also untested at fixture level, though needing no photograph:
+`enable_exif_fallback = false` and `show_author_copyright = false`.
 - **The Windows box has no Go toolkit**, so delivery stays a cross-compiled
   `.exe`. `wine-check.sh` covers most of the gap; only real Explorer shell
   integration still needs a manual check there, and only when the registration

@@ -43,6 +43,7 @@ import (
 	imgjpeg "image/jpeg"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"codeberg.org/elkarrde/contextexif"
 	"codeberg.org/elkarrde/contextexif/internal/meta"
@@ -51,14 +52,30 @@ import (
 	"codeberg.org/elkarrde/exifscalpel/jpeg"
 )
 
-// tagMakerNote is the Exif sub-IFD MakerNote (0x927C): a large, opaque,
-// camera-specific blob the parse contract never reads.
-const tagMakerNote uint16 = 0x927C
+// Tags the generator manipulates: MakerNote (a large, opaque, camera-specific
+// blob the parse contract never reads) and the two Comments-block stores, which
+// some fixtures drop to force the reader down a lower layer.
+const (
+	tagMakerNote   uint16 = 0x927C // Exif sub-IFD
+	tagUserComment uint16 = 0x9286 // Exif sub-IFD, the primary Comments block
+)
 
 // fixtures maps the source photo in the masterdata repo to the fixture written
 // here, with the reason each one is in the set. Between them they cover every
 // layer of the parse contract and both halves of the missing-value rule.
-var fixtures = []struct{ src, dst, why string }{
+var fixtures = []struct {
+	src, dst, why string
+
+	// dropXMP removes the XMP APP1 segment, forcing the reader down onto the
+	// EXIF Comments block; dropUserComment additionally removes UserComment,
+	// leaving only the Windows XPComment mirror.
+	dropXMP, dropUserComment bool
+
+	// faithful fixtures must render exactly as the photo they came from.
+	// Derived ones (the drop* flags above) must NOT: if the block still
+	// matches, the transform silently did nothing and the fixture is useless.
+	derived bool
+}{
 	{
 		src: "Scan-241229-0039 (M28) es.jpg",
 		dst: "scan-xmp-full.jpg",
@@ -78,6 +95,49 @@ var fixtures = []struct{ src, dst, why string }{
 		dst: "digital-exif-filter.jpg",
 		why: "the digital path: a filter line, scanner software, and a full " +
 			"set of numeric EXIF tags (shutter, aperture, EI, focal length)",
+	},
+	{
+		src: "Scan-260309-0008 (Tokina80-200) e.jpg",
+		dst: "film-alias.jpg",
+		why: "FilmMaker + Film + FilmAlias composed into the parenthetical " +
+			"form, \"KosmoFoto Mono (Foma Fomapan)\" — the alias branch no " +
+			"other fixture reaches",
+	},
+	{
+		src: "[Group 03]-Scan-190522-0011_Scan-190522-0012-2 images.jpg",
+		dst: "camera-bare-model.jpg",
+		why: "combineMakeModel's prefix branch: Make \"Horizon\" + a bare " +
+			"numeric Model \"202\" -> \"Horizon 202\". Its UserComment is " +
+			"Kolor Autopano stitching output (these panoramas are stitched " +
+			"from multiple Horizon 202 scans, in Autopano or Microsoft ICE), " +
+			"which is not a Comments block and must not render as one",
+	},
+	{
+		src: "K5__8169.JPG",
+		dst: "exif-big-endian.jpg",
+		why: "big-endian (MM) EXIF — every other fixture is little-endian, " +
+			"and the numeric decoders claim both orders. Also carries a " +
+			"second real Artist value, so attribution is not one string",
+	},
+	{
+		src:     "Scan-241229-0039 (M28) es.jpg",
+		dst:     "comments-only.jpg",
+		dropXMP: true,
+		derived: true,
+		why: "the ExifNotes Comments block as the SOLE source: same photo as " +
+			"scan-xmp-full with the XMP segment removed, which is what a " +
+			"pipeline that keeps EXIF but drops XMP leaves behind. Film, " +
+			"developer and scanner must survive; the XMP-only values " +
+			"(developing temperature, scanner software, lens) must not",
+	},
+	{
+		src:             "Scan-241229-0039 (M28) es.jpg",
+		dst:             "xpcomment-only.jpg",
+		dropXMP:         true,
+		dropUserComment: true,
+		derived:         true,
+		why: "the Windows XPComment mirror as the sole source (UTF-16LE, " +
+			"IFD0) — the commentsText fallback when UserComment is absent",
 	},
 }
 
@@ -101,11 +161,11 @@ func main() {
 		if err != nil {
 			fatal("%s: %v (pass -src if the masterdata repo is elsewhere)", f.src, err)
 		}
-		out, err := strip(in)
+		out, err := strip(in, f.dropXMP, f.dropUserComment)
 		if err != nil {
 			fatal("%s: %v", f.src, err)
 		}
-		if err := verify(in, out, cfg); err != nil {
+		if err := verify(in, out, cfg, f.derived); err != nil {
 			fatal("%s: %v", f.src, err)
 		}
 		path := filepath.Join(outDir, f.dst)
@@ -131,7 +191,7 @@ func main() {
 // strip returns a JPEG holding only the metadata the parse contract reads: the
 // XMP APP1 verbatim, a rebuilt EXIF APP1 without IFD1/GPS/MakerNote, and an 8x8
 // grey image in place of the photograph.
-func strip(in []byte) ([]byte, error) {
+func strip(in []byte, dropXMP, dropUserComment bool) ([]byte, error) {
 	segs, _, err := jpeg.Parse(bytes.NewReader(in))
 	if err != nil {
 		return nil, err
@@ -141,13 +201,15 @@ func strip(in []byte) ([]byte, error) {
 	for _, s := range segs {
 		switch {
 		case jpeg.IsEXIF(s):
-			payload, err := rebuildEXIF(s.Data)
+			payload, err := rebuildEXIF(s.Data, dropUserComment)
 			if err != nil {
 				return nil, fmt.Errorf("rebuild EXIF: %w", err)
 			}
 			keep = append(keep, jpeg.Segment{Marker: s.Marker, Data: payload})
 		case jpeg.IsXMP(s):
-			keep = append(keep, s)
+			if !dropXMP {
+				keep = append(keep, s)
+			}
 		}
 	}
 	if len(keep) == 0 {
@@ -174,19 +236,26 @@ func strip(in []byte) ([]byte, error) {
 // trip is what removes IFD1: exif.Data models IFD0, the Exif sub-IFD and the
 // GPS sub-IFD only, so the thumbnail is gone by construction. GPS and MakerNote
 // are dropped explicitly.
-func rebuildEXIF(payload []byte) ([]byte, error) {
+func rebuildEXIF(payload []byte, dropUserComment bool) ([]byte, error) {
 	d, err := exif.Parse(payload)
 	if err != nil {
 		return nil, err
 	}
 	d.RemoveIFD(exif.GPSIFD)
 	d.Remove(exif.ExifIFD, tagMakerNote)
+	if dropUserComment {
+		d.Remove(exif.ExifIFD, tagUserComment)
+	}
 	return d.Build()
 }
 
-// verify renders both the original photo and the stripped fixture and requires
-// the two blocks to match exactly.
-func verify(original, fixture []byte, cfg contextexif.Config) error {
+// verify renders both the original photo and the stripped fixture. A faithful
+// fixture must render exactly as its source photo — otherwise it tests
+// something other than the file it claims to come from. A derived fixture (one
+// that had XMP or UserComment removed on purpose) must render *differently*, and
+// still render something: an identical block would mean the removal silently did
+// nothing, and an empty one that the fixture has no metadata left to test.
+func verify(original, fixture []byte, cfg contextexif.Config, derived bool) error {
 	want, err := block(original, cfg)
 	if err != nil {
 		return fmt.Errorf("render original: %w", err)
@@ -195,8 +264,13 @@ func verify(original, fixture []byte, cfg contextexif.Config) error {
 	if err != nil {
 		return fmt.Errorf("render fixture: %w", err)
 	}
-	if got != want {
+	switch {
+	case !derived && got != want:
 		return fmt.Errorf("fixture renders differently from the original:\n--- original\n%s\n--- fixture\n%s", want, got)
+	case derived && got == want:
+		return fmt.Errorf("derived fixture renders identically to the original — the transform did nothing:\n%s", got)
+	case derived && strings.TrimSpace(got) == "":
+		return fmt.Errorf("derived fixture renders an empty block")
 	}
 	return nil
 }

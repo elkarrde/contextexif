@@ -13,10 +13,19 @@ to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   away — XMP verbatim, EXIF rebuilt without the thumbnail, GPS or MakerNote, an
   8x8 grey image in place of the photo — so the whole JPEG → XMP → Comments
   block → EXIF → renderer path runs under `go test` for the first time. They
-  cover the full film path, the missing-value rule, the digital/filter path and
-  a file with no EXIF at all. `testdata/make_fixtures.go` regenerates them from
-  the sibling masterdata repo and refuses to write a fixture that renders
+  cover the full film path, the missing-value rule, the digital/filter path, the
+  film-alias and bare-model composition branches, big-endian EXIF, and a file
+  with no EXIF at all. `testdata/make_fixtures.go` regenerates them from the
+  sibling masterdata repo and refuses to write a fixture that renders
   differently from its source photo.
+
+- **Coverage for the ExifNotes Comments block, which had none.** Mutation
+  testing showed the entire layer could be deleted with every test still
+  passing: XMP AnalogExif shadows the text block in every photo that has both,
+  yet the Comments block is how most of the existing library is tagged. Two
+  derived fixtures fix that — `comments-only.jpg` (the XMP segment removed) and
+  `xpcomment-only.jpg` (UserComment removed too, leaving the Windows UTF-16LE
+  mirror) — each failing loudly if its layer is disabled.
 
 - **Per-line include checkboxes in the editable window.** Every rendered line now
   sits in its own row: a checkbox in front, the editable line beside it. All

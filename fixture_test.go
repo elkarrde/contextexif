@@ -84,6 +84,71 @@ func TestFixtures(t *testing.T) {
 			},
 		},
 		{
+			file: "film-alias.jpg",
+			want: []string{
+				// FilmMaker + Film + FilmAlias, the parenthetical form
+				"🎞️: KosmoFoto Mono (Foma Fomapan)",
+			},
+		},
+		{
+			file: "camera-bare-model.jpg",
+			want: []string{
+				"📷: Horizon 202", // Make "Horizon" + bare numeric Model "202"
+			},
+			absent: []string{
+				// This frame is a panorama stitched from several Horizon 202
+				// scans, so its UserComment is Kolor Autopano's output and its
+				// ImageDescription is "Stitched Panorama". Neither is a
+				// Comments block, and neither may leak into the rendered
+				// output — the stitcher's text is not metadata.
+				"Kolor",
+				"Projection",
+				"RMS",
+				"Stitched Panorama",
+			},
+		},
+		{
+			file: "exif-big-endian.jpg",
+			want: []string{
+				"PENTAX K-5", // big-endian (MM) IFD0 strings
+				"1/60",       // and big-endian RATIONAL/SHORT decoding
+				"ƒ/5",
+				"ISO 1250",
+				"24mm",
+				"neven@falica.net", // a second real IFD0 Artist
+			},
+			absent: []string{"nfalica@gmail.com"},
+		},
+		{
+			// The ExifNotes Comments block as the only source: scan-xmp-full
+			// with its XMP segment removed. Without this fixture the whole
+			// layer is shadowed by XMP and could be deleted with every test
+			// still passing.
+			file: "comments-only.jpg",
+			want: []string{
+				"AgfaPhoto APX 400",      // Film manufacturer + Film name
+				"Adonal 1+50",            // Developer + dilution
+				"Plustek OpticFilm 8100", // Scanner manufacturer + model
+			},
+			absent: []string{
+				"22.25°C",                // developing temperature: XMP only
+				"VueScan",                // scanner software: XMP only
+				"smc Pentax-M 28mm F2.8", // the lens: XMP only
+				"🔭",                      // so the lens line drops entirely
+			},
+		},
+		{
+			// Same again with UserComment also removed, leaving only the
+			// Windows XPComment mirror (IFD0, UTF-16LE) to decode.
+			file: "xpcomment-only.jpg",
+			want: []string{
+				"AgfaPhoto APX 400",
+				"Adonal 1+50",
+				"Plustek OpticFilm 8100",
+			},
+			absent: []string{"22.25°C", "VueScan", "🔭"},
+		},
+		{
 			// No EXIF segment at all: not an error, and not an empty block —
 			// the attribution defaults from the embedded config still render.
 			file: "no-exif.jpg",
