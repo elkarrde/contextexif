@@ -53,29 +53,41 @@ Shape, roughly in order of cost:
    that already exists beats a schema you have to learn. A plausible v1.5 on its
    own.
 3. **A real editor window.** The generally useful subset is per-section:
-   on/off, emoji, joiner, order — plus the two attribution defaults and the two
+   on/off, emoji, joiner, order — plus the attribution settings and the
    booleans. A second Win32 window with a row per section, saving back to
-   `config.toml` and re-rendering the block behind it. This is the expensive
-   part: TOML *round-tripping* (writing back without destroying the comments
-   that document the file) is the real work, not the window.
+   `config.toml` and re-rendering the block behind it.
 
-Open questions worth settling before building: does saving re-render the open
-block in place, or does it apply next launch? Does the editor expose the field
-lists (the part most likely to produce an unrenderable config), or only the
-safe knobs? Size: small for 1–2, moderate-to-large for 3.
+**Decided 2026-08-26 — the app does not round-trip TOML comments.** Preserving
+the comments that document `config.toml` while writing it back is the expensive
+part of (3), and it buys little: the comments matter while you are learning the
+schema, not after you have edited it through a UI. So the file is
+comment-carrying up to the **first save through the app UI**; on that first save
+the app moves the commented file aside (`config.toml.bak`, or keeps the shipped
+`config.default.toml` as the `.example.toml` reference) and from then on writes a
+plain generated file, comments discarded, with no obligation to preserve
+formatting. The embedded default remains the documented copy for anyone who
+wants to read the schema.
 
-## Captured, needs scoping
+Open questions still worth settling before building: does saving re-render the
+open block in place, or does it apply next launch? Does the editor expose the
+field lists (the part most likely to produce an unrenderable config), or only
+the safe knobs? Size: small for 1–2, moderate for 3 now that round-tripping is
+off the table.
 
-- **"Use the Copyright info from the EXIF"** (raised 2026-08-26). Note that the
-  reader already does exactly this: the `attribution` section is
-  `source = "exif_standard"` and `meta.Resolve` reads IFD0 `Artist` (0x013B) and
-  `Copyright` (0x8298) straight from the file, using `[attribution]`'s
-  `default_artist` / `default_copyright` only when the file's own tags are
-  empty. So this is either already done, or it means something more — the year
-  from `DateTimeOriginal` (`© 2024 Name`), preferring the file's copyright over
-  the configured default in a different way, or a second copyright-ish tag
-  (XMP `dc:rights`, IPTC `CopyrightNotice`) that is not being read. **Ask before
-  building.**
+## Decided, not built — attribution: a year, and two switches
+
+Reading IFD0 `Artist`/`Copyright` is already v1 behaviour (`source =
+"exif_standard"`, config defaults filling only what the file lacks). The
+addition, **decided 2026-08-26**: also read ExifIFD `DateTimeOriginal` for a
+year, plus an `override_exif` switch that lets the configured values win over
+the file's tags, and a `year` switch choosing the capture year, the current
+year, or none.
+
+**Full spec: `docs/DESIGN.md` §"Notes on specific sections"** — including where
+the year sits in the line, why a missing `DateTimeOriginal` yields no year
+rather than the current one, and the one default to confirm at build time.
+Size: small, entirely in `internal/meta` + `config.go`, no Windows round trip —
+the cheapest thing on this page.
 
 ## Linux delivery — a CLI, not a window
 
