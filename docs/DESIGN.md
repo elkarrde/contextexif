@@ -136,7 +136,7 @@ See `config.default.toml` in this folder for the concrete draft.
 - **Per-line checkboxes** decide what the copy contains: unchecking a line (the `©` line before posting somewhere public, say) leaves it out, with no blank line where it was — the same missing-value rule the renderer applies to empty sections. The line stays visible and editable, so re-checking puts it back.
 - A toggle **re-copies immediately**, on the same reasoning as the auto-copy on open: unchecking a line is a decision about what the clipboard should hold, and unchecking Copyright then pressing Esc must not paste the copyright anyway. Typing does *not* re-copy — an edit in progress is not a decision yet.
 - "Copy" button re-copies whatever is currently checked, textbox contents included (i.e. copies your edits, not the original parse).
-- No other chrome — no menu bar, no settings UI inside the app itself (settings live in `config.toml`, edited directly).
+- No other chrome — no menu bar, no settings UI inside the app itself (settings live in `config.toml`, edited directly). **v1 scope only:** a Settings button and a built-in editor were asked for on 2026-08-26 and are scoped in `docs/ROADMAP.md` §"a Settings editor, and a Settings button"; the reasoning above is about keeping v1 small, not about the window never gaining one.
 
 ---
 

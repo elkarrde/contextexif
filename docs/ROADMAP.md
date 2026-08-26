@@ -32,6 +32,51 @@ Rationale: `docs/DESIGN.md` §"Future: per-copy separator choice";
 `config.default.toml` (end of file). Size: small on the config side, moderate in
 the window.
 
+## v2/v3 — a Settings editor, and a Settings button
+
+**Asked for 2026-08-26; reverses the "no settings UI" line in `docs/DESIGN.md`
+§"Editable window", which is now marked as a v1 scope decision rather than a
+permanent one.** Today the only way to change a section — its emoji, its
+joiner, its field list, the attribution defaults, `enable_exif_fallback` — is to
+find `%APPDATA%\contextexif\config.toml`, create it by hand (the app ships with
+*no* override file; it falls back to the embedded default), and know the TOML
+schema. That is a lot to ask of the person who just wants a different separator.
+
+Shape, roughly in order of cost:
+
+1. **A Settings button in the bottom bar**, beside Copy. Cheap; `layoutChildren`
+   already owns the geometry, and `wine-check.sh` derives its clicks from that,
+   so the button positions in the script move with it.
+2. **Seed the override file on first use.** Write the embedded default to
+   `OverridePath()` and open it in the user's editor (`ShellExecute` on the
+   `.toml`). Small, and it removes the worst of the friction — a commented file
+   that already exists beats a schema you have to learn. A plausible v1.5 on its
+   own.
+3. **A real editor window.** The generally useful subset is per-section:
+   on/off, emoji, joiner, order — plus the two attribution defaults and the two
+   booleans. A second Win32 window with a row per section, saving back to
+   `config.toml` and re-rendering the block behind it. This is the expensive
+   part: TOML *round-tripping* (writing back without destroying the comments
+   that document the file) is the real work, not the window.
+
+Open questions worth settling before building: does saving re-render the open
+block in place, or does it apply next launch? Does the editor expose the field
+lists (the part most likely to produce an unrenderable config), or only the
+safe knobs? Size: small for 1–2, moderate-to-large for 3.
+
+## Captured, needs scoping
+
+- **"Use the Copyright info from the EXIF"** (raised 2026-08-26). Note that the
+  reader already does exactly this: the `attribution` section is
+  `source = "exif_standard"` and `meta.Resolve` reads IFD0 `Artist` (0x013B) and
+  `Copyright` (0x8298) straight from the file, using `[attribution]`'s
+  `default_artist` / `default_copyright` only when the file's own tags are
+  empty. So this is either already done, or it means something more — the year
+  from `DateTimeOriginal` (`© 2024 Name`), preferring the file's copyright over
+  the configured default in a different way, or a second copyright-ish tag
+  (XMP `dc:rights`, IPTC `CopyrightNotice`) that is not being read. **Ask before
+  building.**
+
 ## Linux delivery — a CLI, not a window
 
 The Linux shape is a **fire-and-forget CLI**: render the block, copy it with
@@ -112,8 +157,7 @@ Also untested at fixture level, though needing no photograph:
   need a real `.app` bundle rather than a bare binary. `platformNote` in
   `internal/shellmenu/register_other.go` keeps a one-line summary for anyone who
   runs `--install` there.
-- **In-app settings UI.** Settings live in `config.toml`, edited directly; the
-  window has no menu bar and no preferences by design (`docs/DESIGN.md`
-  §"Editable window").
+- ~~**In-app settings UI.**~~ **Reversed 2026-08-26** — Neven asked for a
+  Settings button and a built-in editor. Moved up to its own section above.
 - **Writing anything back to the image file.** Non-negotiable across every
   document here: contextexif is read-only.
