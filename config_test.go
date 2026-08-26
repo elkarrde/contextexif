@@ -27,6 +27,33 @@ func TestDefaultParses(t *testing.T) {
 	if cfg.Attribution.DefaultArtist == "" {
 		t.Error("expected a default_artist fallback in [attribution]")
 	}
+	if got := cfg.Attribution.YearMode(); got != YearCapture {
+		t.Errorf("default config year mode = %q, want %q", got, YearCapture)
+	}
+	if cfg.Attribution.OverrideExif {
+		t.Error("expected override_exif = false in default config (the file's own tags win)")
+	}
+}
+
+// TestYearMode covers the fallback: a config.toml written before the key
+// existed leaves it empty, and a hand-edited one can carry a typo. Both must
+// land on the default rather than on no year at all.
+func TestYearMode(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{YearCapture, YearCapture},
+		{YearCurrent, YearCurrent},
+		{YearNone, YearNone},
+		{"", YearCapture},        // an older config.toml, predating the key
+		{"captrue", YearCapture}, // a typo
+	}
+	for _, tt := range tests {
+		if got := (Attribution{Year: tt.in}).YearMode(); got != tt.want {
+			t.Errorf("Attribution{Year: %q}.YearMode() = %q, want %q", tt.in, got, tt.want)
+		}
+	}
 }
 
 // TestOrderedSectionsSorted verifies OrderedSections is monotonic by Order and

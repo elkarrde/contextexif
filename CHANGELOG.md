@@ -24,6 +24,46 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-08-26
+
+Minor, not patch: the `©` line now carries a year by default, so the rendered
+block changes for every photo with a readable capture date.
+
+### Added
+
+- **A year on the attribution line, from EXIF `DateTimeOriginal`.** The `©` line
+  reads `© 2016 Neven Falica <nfalica@gmail.com> · All rights reserved` — the
+  year folded into the artist, the way a copyright line reads, rather than
+  joined as a third field (`© 2016 · Neven Falica · …`). Controlled by
+  `year` in `[attribution]`: `"capture"` (the new default) takes the year from
+  `DateTimeOriginal`, `"current"` takes it from the clock — the right choice for
+  a "© now, me" line on old scans — and `"none"` restores the pre-0.2.0 line.
+  A file with no readable date gets **no year** rather than today's: a wrong
+  year on a copyright line is worse than no year, so a camera with a dead clock
+  (`0000:00:00`) and a file with no EXIF at all both simply render without one.
+  An unrecognised value in a hand-edited `config.toml`, and the empty string an
+  older `config.toml` leaves behind, both fall back to the default — the app is
+  a GUI with no console, so a bad setting must not fail the render.
+
+- **`override_exif` in `[attribution]`.** The JPEG's own IFD0 `Artist`/
+  `Copyright` still win by default, with the configured values filling only what
+  the file lacks; `override_exif = true` inverts that so the configured values
+  win over the file's tags. An *empty* value yields to the other side either
+  way, so turning the switch on can never blank a line that had something in it.
+
+- **Coverage for both switches** (`TestAttributionSettings` in
+  `fixture_test.go`, `attribution_test.go` in `internal/meta`, `TestYearMode` in
+  `config_test.go`), including the branches no photograph in the library has:
+  the dead-clock date, a non-numeric date, and a config typo. Verified by
+  mutation — ignoring `override_exif`, dropping the year, or accepting `0000`
+  each fails a test.
+
+### Changed
+
+- Every `testdata/*.golden` gains a year on its `©` line (`no-exif.golden`
+  excepted — no EXIF, no date, no year), which is the visible half of this
+  release.
+
 ## [0.1.0] — 2026-08-26
 
 The first release under the versioning convention above, and a minor bump

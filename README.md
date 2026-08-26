@@ -16,6 +16,7 @@ boxes only shape what lands on the clipboard — they do not touch the JPEG.
 🔬: Plustek OpticFilm 8100
 🌐: Verona, Italy
 🎬: 1/125 · ƒ/7.1 · ISO 1600
+© 2016 Neven Falica · All rights reserved
 ```
 
 ## How it works
@@ -50,7 +51,7 @@ contextexif.exe -uninstall
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 `contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.1.0.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.2.0.exe`.
 
 ## Metadata sources
 
@@ -80,6 +81,14 @@ so the app works standalone with zero setup.
 To customise, copy that file to `%APPDATA%\contextexif\config.toml` and edit it
 — the app checks that path first and falls back to the embedded default. No
 rebuild needed to change emoji, field lists, or separators.
+
+The `©` line has its own settings under `[attribution]`. It reads the JPEG's own
+IFD0 `Artist` and `Copyright` tags, using `default_artist` / `default_copyright`
+to fill whatever the file lacks; `override_exif = true` flips that round so the
+configured values win instead. The year comes from `year`: `"capture"` (the
+default) takes it from EXIF `DateTimeOriginal` — and leaves it out entirely when
+the file has no readable date, rather than guessing — while `"current"` uses
+today's year and `"none"` drops it.
 
 ## Build
 

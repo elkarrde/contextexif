@@ -109,13 +109,13 @@ Camera and Lens are separate lines (not joined) — confirmed by the newer examp
 
 **Author/Copyright section** confirmed as `© Artist · Copyright` (symbol style), not the full-sentence "Copyright by ... Do not use without permission" phrasing seen in one draft example. Reads plain standard EXIF `Artist`/`Copyright` tags (IFD0), independent of the Comments-block parse, with config-level fallback defaults (see `[attribution]` in the config) used only when a given JPEG's own tags are empty.
 
-**Author/Copyright, decided 2026-08-26 (not yet built).** The v1 behaviour above — EXIF first, `[attribution]` defaults only as a fill — stays the default, and gains a year plus two switches:
+**Author/Copyright, extended in 0.2.0 (2026-08-26).** The v1 behaviour above — EXIF first, `[attribution]` defaults only as a fill — stays the default, and gains a year plus two switches:
 
 - **Sources.** IFD0 `Artist` (0x013B) and `Copyright` (0x8298) as today, plus ExifIFD `DateTimeOriginal` (0x9003) for the year.
 - **`override_exif`** (bool, default `false`). `false` is v1: the file's own tag wins, config fills only what the file lacks. `true` inverts it — a non-empty config value wins over the file's tag. An *empty* config value still falls back to EXIF either way, so turning the switch on can never blank a line that had something in it.
 - **`year`** (`"capture"` | `"current"` | `"none"`). `capture` takes the year from `DateTimeOriginal`; if that tag is absent or unparseable the year is simply **omitted** — never silently replaced with the current year, since a wrong year on a copyright line is worse than no year. `current` uses the year at copy time (the right choice for a "© now, me" line on old scans). `none` is the v1 line, unchanged.
 - **Where the year goes.** Folded into the *Artist* field, not added as a third joined field: `© 2016 Neven Falica <nfalica@gmail.com> · All rights reserved`, because a copyright line reads "© year holder" — not `© 2016 · Neven Falica · …`. With no artist but a year, the year stands alone ahead of the copyright.
-- **Default for `year` when this is built: `capture`** (reading `DateTimeOriginal` is the point of the change) — worth one confirmation at build time, because it changes the rendered block for every photo that has the tag, and so moves the fixture goldens and earns a minor version bump. `none` keeps v1 output byte-for-byte.
+- **`year` defaults to `capture`** (confirmed 2026-08-26): reading `DateTimeOriginal` is the point of the change. This moved every fixture golden that has the tag — the © line now carries a year by default — which is what made 0.2.0 a minor bump. `none` restores the v1 line byte-for-byte.
 
 ### Missing-value rule (applies to all sections)
 

@@ -27,10 +27,12 @@ package contextexif_test
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"codeberg.org/elkarrde/contextexif"
 	"codeberg.org/elkarrde/contextexif/internal/meta"
@@ -62,8 +64,8 @@ func TestFixtures(t *testing.T) {
 		{
 			file: "scan-xmp-lens-only.jpg",
 			want: []string{
-				"Zenza Bronica Zenzanon-PG 1:3.5 80mm", // XMP lens with nothing else
-				"© Neven Falica · All rights reserved", // IFD0 attribution, not the config default
+				"Zenza Bronica Zenzanon-PG 1:3.5 80mm",      // XMP lens with nothing else
+				"© 2023 Neven Falica · All rights reserved", // IFD0 attribution, not the config default
 			},
 			absent: []string{
 				"🎞️",                // no film line
@@ -94,6 +96,7 @@ func TestFixtures(t *testing.T) {
 			file: "camera-bare-model.jpg",
 			want: []string{
 				"📷: Horizon 202", // Make "Horizon" + bare numeric Model "202"
+				"© 2019 ",        // the year of DateTimeOriginal, not of CreateDate (2019 either way here)
 			},
 			absent: []string{
 				// This frame is a panorama stitched from several Horizon 202
@@ -151,6 +154,8 @@ func TestFixtures(t *testing.T) {
 		{
 			// No EXIF segment at all: not an error, and not an empty block —
 			// the attribution defaults from the embedded config still render.
+			// No EXIF also means no DateTimeOriginal, so the © line carries no
+			// year even though year = "capture" is the default.
 			file: "no-exif.jpg",
 			want: []string{"© Neven Falica"},
 			absent: []string{
@@ -208,6 +213,89 @@ func TestFixtures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAttributionSettings covers the two [attribution] switches against real
+// files, since neither has a fixture of its own: the year source, and
+// override_exif. The defaults are covered by every fixture above — these are
+// the non-default paths.
+func TestAttributionSettings(t *testing.T) {
+	block := func(t *testing.T, file string, tweak func(*contextexif.Attribution)) string {
+		t.Helper()
+		cfg, err := contextexif.Default()
+		if err != nil {
+			t.Fatalf("embedded default config: %v", err)
+		}
+		tweak(&cfg.Attribution)
+
+		data, err := os.ReadFile(filepath.Join("testdata", file))
+		if err != nil {
+			t.Fatalf("read fixture: %v", err)
+		}
+		fields, err := meta.Resolve(data, cfg)
+		if err != nil {
+			t.Fatalf("Resolve: %v", err)
+		}
+		return render.Block(cfg, fields)
+	}
+
+	t.Run("year none is the pre-0.2.0 line", func(t *testing.T) {
+		got := block(t, "scan-xmp-full.jpg", func(a *contextexif.Attribution) {
+			a.Year = contextexif.YearNone
+		})
+		if !strings.Contains(got, "© Neven Falica <nfalica@gmail.com>") {
+			t.Errorf("attribution line lost its artist\n--- got\n%s", got)
+		}
+		if strings.Contains(got, "© 2024") {
+			t.Errorf("year rendered despite year = %q\n--- got\n%s", contextexif.YearNone, got)
+		}
+	})
+
+	t.Run("year current uses the clock, not the capture date", func(t *testing.T) {
+		got := block(t, "scan-xmp-full.jpg", func(a *contextexif.Attribution) {
+			a.Year = contextexif.YearCurrent
+		})
+		want := fmt.Sprintf("© %d Neven Falica", time.Now().Year())
+		if !strings.Contains(got, want) {
+			t.Errorf("block is missing %q\n--- got\n%s", want, got)
+		}
+	})
+
+	t.Run("an unrecognised year value falls back to capture", func(t *testing.T) {
+		got := block(t, "scan-xmp-full.jpg", func(a *contextexif.Attribution) {
+			a.Year = "captrue" // a typo in a hand-edited config.toml
+		})
+		if !strings.Contains(got, "© 2024 Neven Falica") {
+			t.Errorf("typo did not fall back to the capture year\n--- got\n%s", got)
+		}
+	})
+
+	t.Run("override_exif lets the config win over IFD0", func(t *testing.T) {
+		got := block(t, "exif-big-endian.jpg", func(a *contextexif.Attribution) {
+			a.OverrideExif = true
+			a.DefaultArtist = "Someone Else"
+			a.DefaultCopyright = "CC BY-SA 4.0"
+		})
+		for _, want := range []string{"© 2026 Someone Else · CC BY-SA 4.0"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("block is missing %q\n--- got\n%s", want, got)
+			}
+		}
+		if strings.Contains(got, "neven@falica.net") {
+			t.Errorf("the file's own Artist survived override_exif\n--- got\n%s", got)
+		}
+	})
+
+	t.Run("override_exif with empty defaults keeps the file's values", func(t *testing.T) {
+		got := block(t, "exif-big-endian.jpg", func(a *contextexif.Attribution) {
+			a.OverrideExif = true
+			a.DefaultArtist = ""
+			a.DefaultCopyright = ""
+		})
+		if !strings.Contains(got, "neven@falica.net") {
+			t.Errorf("override_exif with an empty default blanked the artist\n--- got\n%s", got)
+		}
+	})
 }
 
 // TestFixtureNoRewrite guards the one promise the tool makes about the files it

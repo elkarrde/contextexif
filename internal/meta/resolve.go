@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
+	"time"
 
 	"codeberg.org/elkarrde/contextexif"
 	"codeberg.org/elkarrde/exifscalpel/exif"
@@ -25,6 +26,9 @@ const (
 	tagCopyright uint16 = 0x8298 // IFD0 Copyright        -> Copyright
 	tagLensModel uint16 = 0xA434 // Exif sub-IFD LensModel -> Lens
 
+	// The © line's year (attribution, independent of enable_exif_fallback).
+	tagDateTimeOriginal uint16 = 0x9003 // Exif sub-IFD, "YYYY:MM:DD HH:MM:SS"
+
 	// Numeric fallbacks: decoded from RATIONAL/SHORT in exifnum.go and applied
 	// (fill-only) by resolveExifFallback.
 	tagExposureTime uint16 = 0x829A // RATIONAL  -> Exposure
@@ -37,7 +41,8 @@ const (
 // map the renderer consumes. Precedence per field, first hit wins: XMP
 // AnalogExif, then the EXIF Comments block, then standard EXIF (when enabled).
 // Artist/Copyright are read from IFD0 directly (the exif_standard source), with
-// the config's attribution fallbacks.
+// the config's attribution fallbacks and the © line's year — see
+// resolveAttribution.
 //
 // A file with no EXIF segment is not an error: it yields only the attribution
 // fallbacks. Absent fields are simply left out — the renderer drops empty lines.
@@ -70,11 +75,92 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 		resolveExifFallback(fields, d, payload)
 	}
 
-	// Attribution: standard IFD0 tags, with configured fallbacks.
-	fields["Artist"] = firstNonEmpty(readIFD0(payload, tagArtist), cfg.Attribution.DefaultArtist)
-	fields["Copyright"] = firstNonEmpty(readIFD0(payload, tagCopyright), cfg.Attribution.DefaultCopyright)
+	// Attribution: standard IFD0 tags, with configured fallbacks and the year.
+	resolveAttribution(fields, d, payload, cfg.Attribution)
 
 	return fields, nil
+}
+
+// resolveAttribution fills Artist and Copyright for the © line. Both come from
+// the JPEG's own IFD0 tags with the configured values filling what the file
+// lacks, or the other way round when override_exif is set; the year (config
+// `year`) is folded into Artist rather than joined as a field of its own, so the
+// line reads "© 2016 Name · rights" and not "© 2016 · Name · rights".
+//
+// This runs whatever enable_exif_fallback says: that toggle governs layer 2 of
+// the parse contract (filling film fields from standard EXIF), while
+// attribution is its own source ("exif_standard") and always reads these tags.
+func resolveAttribution(fields map[string]string, d *exif.Data, payload []byte, a contextexif.Attribution) {
+	artist := preferred(readIFD0(payload, tagArtist), a.DefaultArtist, a.OverrideExif)
+	fields["Artist"] = withYear(attributionYear(d, a), artist)
+	fields["Copyright"] = preferred(readIFD0(payload, tagCopyright), a.DefaultCopyright, a.OverrideExif)
+}
+
+// preferred picks between the file's tag and the configured value. override
+// flips which one wins, but an empty winner always yields to the other — so
+// turning override_exif on can never blank a line that had a value.
+func preferred(exifVal, cfgVal string, override bool) string {
+	if override {
+		return firstNonEmpty(cfgVal, exifVal)
+	}
+	return firstNonEmpty(exifVal, cfgVal)
+}
+
+// attributionYear returns the year for the © line: the capture year from EXIF
+// DateTimeOriginal (the default), the current year, or none. A missing or
+// unreadable DateTimeOriginal yields no year rather than today's — a wrong year
+// on a copyright line is worse than no year at all.
+func attributionYear(d *exif.Data, a contextexif.Attribution) string {
+	switch a.YearMode() {
+	case contextexif.YearNone:
+		return ""
+	case contextexif.YearCurrent:
+		return strconv.Itoa(time.Now().Year())
+	default:
+		return captureYear(d)
+	}
+}
+
+// captureYear reads the year out of EXIF DateTimeOriginal, tolerating a JPEG
+// with no EXIF at all.
+func captureYear(d *exif.Data) string {
+	if d == nil {
+		return ""
+	}
+	return yearFromDateTime(asciiEntry(d, exif.ExifIFD, tagDateTimeOriginal))
+}
+
+// yearFromDateTime takes the year out of an EXIF date-time string ("YYYY:MM:DD
+// HH:MM:SS"). Only the four leading characters are used, and only if all four
+// are digits and not "0000": a camera with a dead clock writes "0000:00:00
+// 00:00:00", which is no more a year than an absent tag is.
+func yearFromDateTime(v string) string {
+	v = strings.TrimSpace(v)
+	if len(v) < 4 {
+		return ""
+	}
+	year := v[:4]
+	if year == "0000" {
+		return ""
+	}
+	for i := 0; i < len(year); i++ {
+		if year[i] < '0' || year[i] > '9' {
+			return ""
+		}
+	}
+	return year
+}
+
+// withYear prefixes the year to the artist ("2016 Neven Falica"), keeping
+// whichever half is present when the other is empty.
+func withYear(year, artist string) string {
+	switch {
+	case year == "":
+		return artist
+	case artist == "":
+		return year
+	}
+	return year + " " + artist
 }
 
 // resolveExifFallback fills empty fields from standard EXIF tags. String tags

@@ -58,11 +58,45 @@ type Section struct {
 // (Artist/Copyright) directly rather than the Comments block.
 const SourceExifStandard = "exif_standard"
 
-// Attribution holds the [attribution] fallbacks used only when a JPEG's own
-// IFD0 Artist/Copyright tags are empty.
+// Attribution holds the [attribution] settings for the © line: the fallback
+// Artist/Copyright values, whether they beat the JPEG's own IFD0 tags, and
+// where the year comes from. See docs/DESIGN.md §"Notes on specific sections".
 type Attribution struct {
 	DefaultArtist    string `toml:"default_artist"`
 	DefaultCopyright string `toml:"default_copyright"`
+
+	// OverrideExif inverts the Artist/Copyright precedence: false (the
+	// default) reads the file's own IFD0 tags and uses the values above only
+	// to fill what the file lacks; true makes a non-empty configured value win
+	// over the file. An empty configured value still falls back to the file's
+	// tag either way, so this can never blank a line that had something in it.
+	OverrideExif bool `toml:"override_exif"`
+
+	// Year selects the year prefixed to the artist ("© 2016 Name · rights"):
+	// YearCapture (the default) from EXIF DateTimeOriginal, YearCurrent from
+	// the clock, YearNone for no year at all. Unrecognised values, and the
+	// empty string an older config.toml leaves here, mean the default.
+	Year string `toml:"year"`
+}
+
+// Attribution.Year values.
+const (
+	YearCapture = "capture" // the year of EXIF DateTimeOriginal (default)
+	YearCurrent = "current" // the year at the time of copying
+	YearNone    = "none"    // no year — the pre-0.2.0 © line
+)
+
+// YearMode returns the configured year source, resolving "" (an older
+// config.toml, which predates the key) and any unrecognised value to the
+// default. There is no error channel here — the app is a GUI with no console —
+// so an unreadable setting falls back rather than failing the whole render.
+func (a Attribution) YearMode() string {
+	switch a.Year {
+	case YearCurrent, YearNone:
+		return a.Year
+	default:
+		return YearCapture
+	}
 }
 
 // JoinerOrDefault returns the section's joiner, or DefaultJoiner when unset.

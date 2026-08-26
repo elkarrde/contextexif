@@ -115,6 +115,25 @@ label_prefix = { EI = "ISO " }
 default_artist    = "Neven Falica <nfalica@gmail.com>"
 default_copyright = "All rights reserved. Do not use without permission."
 
+# Which side wins when both the file and this config have a value.
+#   false (default) — the JPEG's own Artist/Copyright tags win; the defaults
+#                     above fill only what the file lacks.
+#   true            — the defaults above win over the file's tags.
+# Either way an *empty* value yields to the other side, so switching this on
+# can never blank a line that had something in it.
+override_exif     = false
+
+# The year prefixed to the artist: "© 2016 Neven Falica · All rights reserved".
+#   "capture" (default) — the year of EXIF DateTimeOriginal. If that tag is
+#                         missing or unreadable there is simply no year: a wrong
+#                         year on a copyright line is worse than none.
+#   "current"           — the year at the time of copying (for a "© now, me"
+#                         line on old scans).
+#   "none"              — no year at all; the © line as it was before v0.2.0.
+# The year is folded into the Artist field, not joined as a field of its own —
+# "© 2016 Name · rights", not "© 2016 · Name · rights".
+year              = "capture"
+
 [[section]]
 key      = "attribution"
 emoji    = "©"

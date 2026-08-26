@@ -74,20 +74,13 @@ field lists (the part most likely to produce an unrenderable config), or only
 the safe knobs? Size: small for 1–2, moderate for 3 now that round-tripping is
 off the table.
 
-## Decided, not built — attribution: a year, and two switches
+## Done — attribution: a year, and two switches
 
-Reading IFD0 `Artist`/`Copyright` is already v1 behaviour (`source =
-"exif_standard"`, config defaults filling only what the file lacks). The
-addition, **decided 2026-08-26**: also read ExifIFD `DateTimeOriginal` for a
-year, plus an `override_exif` switch that lets the configured values win over
-the file's tags, and a `year` switch choosing the capture year, the current
-year, or none.
-
-**Full spec: `docs/DESIGN.md` §"Notes on specific sections"** — including where
-the year sits in the line, why a missing `DateTimeOriginal` yields no year
-rather than the current one, and the one default to confirm at build time.
-Size: small, entirely in `internal/meta` + `config.go`, no Windows round trip —
-the cheapest thing on this page.
+~~Read `DateTimeOriginal` for a year on the © line, plus `override_exif` and a
+`year` switch.~~ **Shipped in 0.2.0** (2026-08-26): `internal/meta`'s
+`resolveAttribution` + `[attribution]`'s `override_exif` / `year`. Spec and
+rationale in `docs/DESIGN.md` §"Notes on specific sections"; behaviour summary
+in `STATUS.md`.
 
 ## Linux delivery — a CLI, not a window
 
