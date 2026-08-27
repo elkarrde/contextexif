@@ -35,6 +35,16 @@ after that version, so `README.md` names it too.
 
 ### Added
 
+- **`docs/WEB.md`** — the deferred web plan, and the answer to "could it read
+  the metadata without waiting for an upload?": there is no upload. The measured
+  numbers are in it — every JPEG header in the library is 0.02–1.95% of its
+  file, 27 KB of the largest 24 MB scan — so a 128 KB `file.slice()` covers
+  everything and the rest is never read. Also records that the module already
+  compiles to WebAssembly unchanged (3.56 MB raw, 0.98 MB gzipped), that the
+  clipboard's user-gesture requirement is exactly 0.7.0's `copy_on_open = false`
+  path, and the strategic point: an installed PWA can be an Android Web Share
+  Target for files, which may retire most of `docs/ANDROID.md`.
+
 - A first **name candidate** for the platforms where `contextexif` describes
   nothing: **`EmoXIF`** (emoji + EXIF), recorded in `docs/ANDROID.md` §"The
   name" with why the instinct is right — it names the output, not the mechanism

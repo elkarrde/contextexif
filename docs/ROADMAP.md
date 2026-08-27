@@ -196,6 +196,38 @@ First candidate on the table (2026-08-27): **`EmoXIF`**, emoji + EXIF — a
 placeholder, but one that names the output rather than the mechanism, which is
 the property `contextexif` lacks off Windows.
 
+## Web delivery — no upload at all, and the cheapest reach
+
+**Raised 2026-08-27**, from "could a web version read the metadata without
+waiting for a big upload?" The answer is better than the question: **there is no
+upload**. Everything this tool reads sits in the JPEG header before `SOS`, which
+is 0.02%–1.95% of a real file — 27 KB of a 24 MB scan, measured across the
+library — so a browser slices the first 128 KB off disk with `file.slice()` and
+never reads, let alone transmits, the rest. A static page, no backend, nothing
+to keep private because nothing is sent.
+
+The core already compiles to WebAssembly unchanged (`GOOS=js GOARCH=wasm`):
+3.56 MB raw, **0.98 MB gzipped**, cached once. That keeps one parse contract, on
+the same reasoning that rejects a Kotlin rewrite in `ANDROID.md` — the JS EXIF
+libraries read standard tags and none of them do the XMP AnalogExif layering.
+The clipboard needs a user gesture, which is exactly 0.7.0's `copy_on_open =
+false` path; settings live in `localStorage` as the same TOML, round-tripped
+through `save.go`.
+
+**Why it may reorder the other plans:** one static page reaches Mac, iPhone,
+Android, Linux and Windows at once, and an installed PWA can register as an
+Android **Web Share Target for files** — the central idea of `docs/ANDROID.md`
+without the Kotlin app, the NDK or a store listing (Chromium/Android only, not
+iOS Safari; needs a device to confirm). No library permission is involved, so
+the `ACCESS_MEDIA_LOCATION` problem does not arise either. If that holds up, the
+web version plausibly retires most of the Android plan and reaches iPhone users
+the native plans never addressed.
+
+**Full write-up: `docs/WEB.md`** — the measured header sizes, the wasm numbers,
+the HEIC and upstream-stripping traps, and the staging. Stages 1–3 (a spike, the
+read path, the screen) are a useful thing on their own; stage 4 is the one that
+decides how much of Android is still worth building.
+
 ## Cross-repo — lens identification belongs elsewhere
 
 Cameras that write a numeric lens ID (Pentax, Minolta/Sony, Nikon) are read no

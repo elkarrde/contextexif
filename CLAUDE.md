@@ -14,6 +14,7 @@ The design intent lives in the handoff docs under `docs/` — read them before c
 - `docs/examples.txt` — real-world reference output (Neven's actual usage), the informal variety the formatter standardizes.
 - `docs/MACOS.md` — the *deferred* macOS delivery plan: a Finder **Quick Action**, which is a `.workflow` bundle (two plists in `~/Library/Services/`) and needs **no `.app`** and no admin, so the self-registering `-install` model ports directly; the window does not (Cocoa means cgo), so the product is `pbcopy` + a notification, with AppleScript dialogs as the middle option. Parked on one thing: there is no Mac to test on and no `wine-check.sh` equivalent to stand in for one. Read it before answering "could this run on a Mac?" — it *corrects* the claim this repo made until 2026-08-27, that a Finder entry needs an `.app`.
 - `docs/ANDROID.md` — the *deferred* Android plan, and the largest deferred item in the repo: a **share target** (`ACTION_SEND` for `image/jpeg`) plus a launcher **SAF picker** and an "Open with" filter, all converging on one screen that mirrors the desktop window, with the **clipboard** as the point (paste into the caption of the post you are already writing). The module already compiles for `GOOS=android`; `gomobile bind` keeps one parse contract by making the core an `.aar` — a Kotlin reimplementation is rejected outright. Read it before answering "could this be an app?", and note the two traps that decide the design: `ACCESS_MEDIA_LOCATION` (Android 10+ redacts GPS, so the 🌐 line silently empties) and upstream apps that strip metadata before sharing.
+- `docs/WEB.md` — the *deferred* web plan, and the cheapest reach of the four: **no upload at all**. Everything read sits in the JPEG header before `SOS` (0.02–1.95% of a real file; 27 KB of a 24 MB scan), so the browser slices the first 128 KB off disk and never reads the rest — a static page with no backend. The module already compiles to `GOOS=js GOARCH=wasm` (3.56 MB raw, 0.98 MB gzipped), keeping one parse contract. Read it before answering "could this be a web app?", and note the strategic point: an installed PWA can be an Android **Web Share Target for files**, which may retire most of `docs/ANDROID.md`.
 
 `config.default.toml` stays at the repo root (not under `docs/`) because it is a live embedded source file, not just documentation: `embed.go` pulls it in via `go:embed`, which cannot reach a parent or sibling directory. It is the concrete section configuration — the exact keys, emoji, field lists, joiners, and `source`/`label_prefix`/`order` attributes here *are* the rendering behavior — decoded by `config.go` in the root package.
 
@@ -74,7 +75,7 @@ Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel`
 
 ```
 docs/                        handoff docs: DESIGN.md (spec + rationale), ROADMAP.md (all deferred work),
-                             LINUX.md + MACOS.md + ANDROID.md (deferred per-platform plans),
+                             LINUX.md + MACOS.md + ANDROID.md + WEB.md (deferred per-platform plans),
                              examples.txt (reference output)
 config.default.toml          canonical config, embedded via embed.go — must stay at root for go:embed
 config.go                    root pkg: Config/Section model + Load (override → OverridePath → embedded default)
