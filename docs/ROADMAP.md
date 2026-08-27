@@ -192,6 +192,9 @@ installing, against two days for macOS.
 `gomobile bind` boundary, F-Droid vs Play, and the naming problem: with the
 Linux CLI and Android both needing a non-"context" name, that is one family
 decision to take with the iso3200.net naming, not two separate renamings.
+First candidate on the table (2026-08-27): **`EmoXIF`**, emoji + EXIF — a
+placeholder, but one that names the output rather than the mechanism, which is
+the property `contextexif` lacks off Windows.
 
 ## Cross-repo — lens identification belongs elsewhere
 

@@ -218,6 +218,24 @@ project name that covers the desktop tool, the CLI and the app, with
 `contextexif` kept for the Windows integration where it still says what it does.
 That decision belongs with the iso3200.net naming, not with this document.
 
+**Candidate, 2026-08-27: `EmoXIF`** (emoji + EXIF), Neven's, offered as "not the
+brightest idea, but an idea; good for now". It is a placeholder to work against
+rather than a settled name, and it has the right instinct behind it: it names
+the **output** — an emoji-labelled block of EXIF — rather than the mechanism,
+which is exactly why `contextexif` does not travel. A name about what comes out
+works identically on a share sheet, a shell and a context menu.
+
+Two things to weigh whenever the decision is actually taken, recorded here so
+they do not have to be rediscovered:
+
+- "Emo" reads as the music/subculture word before it reads as "emoji" for a lot
+  of people, which is either a harmless quirk or a lasting explanation to give,
+  depending on taste.
+- Capitalisation needs settling with it — `EmoXIF` / `EmoXif` / `emoxif` — since
+  the binary name, the module path and the display name all inherit it, and
+  `contextexif` currently gets away with being lowercase everywhere and
+  `ContextEXIF` in the window caption.
+
 ---
 
 ## If it is ever picked up: suggested staging

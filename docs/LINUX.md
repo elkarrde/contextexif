@@ -18,7 +18,8 @@ context menu in a shell invocation, and the name would be describing something
 that is not there. The same is true of the Android app in `docs/ANDROID.md`, so
 this is **one** family-naming decision rather than two separate renamings —
 taken with the iso3200.net naming, and keeping `contextexif` for the Windows
-integration where the name is literally true. Nothing below depends on the
+integration where the name is literally true. First candidate, with the
+reasoning and the two caveats, is in `docs/ANDROID.md` §"The name": **`EmoXIF`**. Nothing below depends on the
 answer; the `.desktop` file's display name and the Thunar action's label are the
 only places it would land.
 

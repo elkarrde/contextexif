@@ -35,6 +35,12 @@ after that version, so `README.md` names it too.
 
 ### Added
 
+- A first **name candidate** for the platforms where `contextexif` describes
+  nothing: **`EmoXIF`** (emoji + EXIF), recorded in `docs/ANDROID.md` §"The
+  name" with why the instinct is right — it names the output, not the mechanism
+  — and the two things to weigh before it is settled. A placeholder, not a
+  decision.
+
 - **`docs/ANDROID.md`** — the deferred Android plan: a share target plus a
   launcher SAF picker and "Open with", all converging on the desktop window's
   screen, with the clipboard as the point. Records what is already true (the
