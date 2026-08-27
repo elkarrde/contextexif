@@ -6,7 +6,11 @@
 
 package contextexif
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/BurntSushi/toml"
+)
 
 // TestDefaultParses guards that the embedded config.default.toml stays
 // decodable and carries the sections the renderer depends on.
@@ -24,8 +28,17 @@ func TestDefaultParses(t *testing.T) {
 	if len(cfg.Sections) == 0 {
 		t.Fatal("default config has no [[section]] entries")
 	}
-	if cfg.Attribution.DefaultArtist == "" {
-		t.Error("expected a default_artist fallback in [attribution]")
+	// The opposite of what this asserted through 0.6.0: nothing personal ships
+	// in the embedded config, because it is embedded in every copy of the
+	// binary. cmd fills the name from the OS account at run time instead.
+	if cfg.Attribution.DefaultArtist != "" {
+		t.Errorf("embedded config names a photographer: default_artist = %q", cfg.Attribution.DefaultArtist)
+	}
+	if cfg.Attribution.Owner != "" {
+		t.Errorf("embedded config names an owner: owner = %q", cfg.Attribution.Owner)
+	}
+	if !cfg.General.CopiesOnOpen() {
+		t.Error("expected copy_on_open = true in default config")
 	}
 	if got := cfg.Attribution.YearMode(); got != YearCapture {
 		t.Errorf("default config year mode = %q, want %q", got, YearCapture)
@@ -90,5 +103,66 @@ func TestJoinerOrDefault(t *testing.T) {
 	}
 	if got := (Section{Joiner: " + "}).JoinerOrDefault(); got != " + " {
 		t.Errorf("explicit joiner = %q, want %q", got, " + ")
+	}
+}
+
+// TestOptionalBoolDefaults covers the pointer-valued switches: a config.toml
+// written before either key existed leaves it absent, and absent must mean the
+// documented default rather than Go's zero value — otherwise upgrading the app
+// would silently turn the auto-copy and the © line off.
+func TestOptionalBoolDefaults(t *testing.T) {
+	off := false
+	on := true
+
+	if !(General{}).CopiesOnOpen() {
+		t.Error("an absent copy_on_open must mean the default, which is on")
+	}
+	if (General{CopyOnOpen: &off}).CopiesOnOpen() {
+		t.Error("copy_on_open = false was not honoured")
+	}
+	if !(General{CopyOnOpen: &on}).CopiesOnOpen() {
+		t.Error("copy_on_open = true was not honoured")
+	}
+
+	if !(Section{}).CheckedByDefault() {
+		t.Error("an absent checked_by_default must mean the default, which is checked")
+	}
+	if (Section{Checked: &off}).CheckedByDefault() {
+		t.Error("checked_by_default = false was not honoured")
+	}
+}
+
+// TestOptionalBoolsDecode proves the pointers survive a real decode: a file
+// that sets neither key leaves both nil (the default), and one that sets them
+// to false says false rather than "unset".
+func TestOptionalBoolsDecode(t *testing.T) {
+	var silent Config
+	if _, err := toml.Decode(`
+[general]
+show_author_copyright = true
+[[section]]
+key = "attribution"
+`, &silent); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !silent.General.CopiesOnOpen() || !silent.Sections[0].CheckedByDefault() {
+		t.Error("a config that mentions neither key must get both defaults")
+	}
+
+	var explicit Config
+	if _, err := toml.Decode(`
+[general]
+copy_on_open = false
+[[section]]
+key = "attribution"
+checked_by_default = false
+`, &explicit); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if explicit.General.CopiesOnOpen() {
+		t.Error("copy_on_open = false did not survive the decode")
+	}
+	if explicit.Sections[0].CheckedByDefault() {
+		t.Error("checked_by_default = false did not survive the decode")
 	}
 }

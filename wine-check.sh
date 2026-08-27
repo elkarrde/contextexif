@@ -207,6 +207,44 @@ if [ ! -f "$WINEPREFIX/system.reg" ]; then
 	[ -f "$WINEPREFIX/system.reg" ] || die "prefix init failed"
 fi
 
+# ------------------------------------------------------------ configuration --
+
+# Both builds must render the same block, and since 0.7.0 the © line's name is
+# resolved from the OS account when no config names one — which is a different
+# name on this machine than in the Wine prefix, and would fail the host-vs-Wine
+# diff for a reason that has nothing to do with the parse core. So both sides
+# are pointed at one config that says outright who the photographer is: the
+# shipped default with a single line changed, so every section still renders
+# exactly as it ships. It also stops the *developer's* own config.toml from
+# deciding what the host build prints, which it silently did until now.
+CFG_SRC="$WORK/config.toml"
+sed 's/^default_artist    = ""/default_artist    = "Wine Check"/' \
+	"$REPO/config.default.toml" >"$CFG_SRC"
+grep -q '^default_artist    = "Wine Check"' "$CFG_SRC" ||
+	die "config.default.toml no longer has the default_artist line this rewrites"
+
+HOSTCFG="$WORK/xdg"
+mkdir -p "$HOSTCFG/contextexif"
+cp -f "$CFG_SRC" "$HOSTCFG/contextexif/config.toml"
+
+# host runs the host build against that config, never the developer's own.
+host() { XDG_CONFIG_HOME="$HOSTCFG" "$HOSTBIN" "$@"; }
+
+# The Wine side of the same file. Glob only as far as Roaming: the app has not
+# created its own directory yet, and a glob whose tail does not exist expands to
+# itself.
+ROAMING="$(printf '%s' "$WINEPREFIX"/drive_c/users/*/AppData/Roaming | head -1)"
+CONFIG_DIR="$ROAMING/contextexif"
+CONFIG="$CONFIG_DIR/config.toml"
+
+# wine_config <file> installs a config.toml in the prefix; --none removes it.
+wine_config() {
+	rm -rf "$CONFIG_DIR"
+	[ "$1" = "--none" ] && return 0
+	mkdir -p "$CONFIG_DIR"
+	cp -f "$1" "$CONFIG"
+}
+
 # ------------------------------------------------------------------- helpers --
 
 # runexe <logfile> [args...] -> writes "exit=N" as the last line.
@@ -223,7 +261,32 @@ runexe() {
 exit_code() { sed -n 's/^exit=//p' "$1" | tail -1; }
 clean_log() { grep -viE 'fixme|^[0-9a-f]{4}:err|^wine: ' "$1" | sed '/^exit=/d'; }
 
-win_id() { xdotool search --name 'ContextEXIF' 2>/dev/null | head -1; }
+# Our windows are matched by class *and* caption, not caption alone: the class
+# is the exe's own name, and matching the caption by itself picks up any
+# unrelated window whose title happens to end in "ContextEXIF" — a terminal
+# running this project, for one, which then quietly receives every click these
+# checks aim at the app.
+#
+# Note how xdotool takes this: `search` has exactly one pattern, and --class /
+# --name only say which properties to match it against (with --all, it must
+# match both). So the pattern has to fit "contextexif.exe" and "... · ContextEXIF"
+# at once, which is what the character classes are for — there is no
+# case-insensitive flag, and a second pattern argument is read as a command.
+win_search() { xdotool search --all --class --name '[Cc]ontext[Ee][Xx][Ii][Ff]' 2>/dev/null; }
+
+win_id() { win_search | head -1; }
+
+# fresh_start clears any window left mapped by an interrupted run — Wine keeps
+# them until the server reaps them, and a stale one is indistinguishable from
+# the window a check is waiting for, except that it answers no clicks.
+fresh_start() {
+	"$WINESERVER" -k 2>/dev/null
+	local n=0
+	while [ -n "$(win_id)" ] && [ "$n" -lt 40 ]; do
+		sleep 0.25
+		n=$((n + 1))
+	done
+}
 
 wait_window() { # wait_window <seconds>
 	local n=0
@@ -299,7 +362,7 @@ dismiss() { # dismiss any modal dialog that is up
 dismiss_other() { # dismiss_other <main window id>
 	local main="$1" id i
 	for ((i = 0; i < 12; i++)); do
-		id="$(xdotool search --name 'ContextEXIF' 2>/dev/null | grep -vx "$main" | head -1)"
+		id="$(win_search | grep -vx "$main" | head -1)"
 		[ -z "$id" ] && return 0
 		xdotool windowactivate --sync "$id" 2>/dev/null
 		xdotool key --clearmodifiers Return 2>/dev/null
@@ -348,6 +411,7 @@ else
 fi
 
 say "2. Argv contract (exactly one JPEG)"
+fresh_start
 for cse in zero two; do
 	case "$cse" in
 	zero) (runexe "$WORK/argv-$cse.log") & ;;
@@ -372,6 +436,8 @@ for cse in zero two; do
 done
 
 say "3. Editable window and clipboard"
+fresh_start
+wine_config "$CFG_SRC"
 printf 'wine-check-sentinel' | xclip -selection clipboard
 (runexe "$WORK/window.log" "$SHOT") &
 WINPID=$!
@@ -387,7 +453,7 @@ if wait_window 20; then
 
 	# The Windows build's clipboard must equal the host build's rendered block:
 	# same parse/format core, so any divergence is a real regression.
-	"$HOSTBIN" "$SHOT" | tail -n +3 >"$WORK/expected.txt"
+	host "$SHOT" | tail -n +3 >"$WORK/expected.txt"
 	EXPECT_LAST="$(tail -1 "$WORK/expected.txt")"
 	if wait_clip "$EXPECT_LAST" 15; then
 		if diff -q <(clip) <(sed -e '$a\' "$WORK/expected.txt" | sed -e '$d') >/dev/null 2>&1 ||
@@ -460,12 +526,7 @@ if wait_window 20; then
 	# for .toml — and the app then says where the file is in a MessageBox, which
 	# is a second window named ContextEXIF and has to be dismissed before the
 	# main window will answer Esc again.
-	# Glob only as far as Roaming: the app has not created its own directory
-	# yet, and a glob whose tail does not exist expands to itself.
-	ROAMING="$(printf '%s' "$WINEPREFIX"/drive_c/users/*/AppData/Roaming | head -1)"
-	CONFIG_DIR="$ROAMING/contextexif"
-	CONFIG="$CONFIG_DIR/config.toml"
-	rm -rf "$CONFIG_DIR"
+	wine_config --none
 	xdotool mousemove --window "$ID" $((WIDTH - 151)) $((HEIGHT - 22))
 	sleep 0.5
 	xdotool click 1
@@ -504,7 +565,168 @@ else
 	skip "clipboard, checkbox, Copy, and Esc checks (no window)"
 fi
 
-say "4. HKCU registration"
+say "4. Unset lines (Show unset)"
+
+# no-exif.jpg is the extreme case of the missing-value rule: nothing in it
+# renders but the © line, so every other section is offered as an unset row —
+# which makes the first revealed row deterministic (the camera line, at the top
+# of the stack) without the script having to know what the sample photograph
+# happens to carry. The unset count comes from the host build, which lists them
+# on stderr for exactly this reason.
+fresh_start
+UNSET_SHOT="$WORK/unset-sample.jpg"
+cp -f "$REPO/testdata/no-exif.jpg" "$UNSET_SHOT"
+wine_config "$CFG_SRC"
+NUNSET="$(host "$UNSET_SHOT" 2>&1 >/dev/null | sed -n 's/^unset: //p' | wc -w)"
+
+if [ "${NUNSET:-0}" -lt 2 ]; then
+	skip "unset-line checks (nothing was left unset to reveal)"
+else
+	(runexe "$WORK/unset.log" "$UNSET_SHOT") &
+	UPID=$!
+	if wait_window 20; then
+		ID="$(win_id)"
+		eval "$(xdotool getwindowgeometry --shell "$ID")"
+		SHUT_H="$HEIGHT"
+
+		# Show unset sits one button-width plus btnGap left of Settings, so its
+		# centre is (W-249, H-22) — layoutChildren's arithmetic, not a
+		# hardcoded pixel. Revealing adds one 24px row plus a 4px gap each.
+		xdotool windowactivate --sync "$ID"
+		xdotool mousemove --window "$ID" $((WIDTH - 249)) $((HEIGHT - 22))
+		sleep 0.5
+		xdotool click 1
+		sleep 1
+		eval "$(xdotool getwindowgeometry --shell "$ID")"
+		WANT_H=$((SHUT_H + NUNSET * 28))
+		if [ "$HEIGHT" -eq "$WANT_H" ]; then
+			ok "Show unset reveals $NUNSET rows and grows the window to fit"
+		else
+			bad "window is ${HEIGHT}px after Show unset, expected $WANT_H (was $SHUT_H, $NUNSET unset lines)"
+		fi
+		shoot unset-revealed
+
+		# Revealing alone must not change what is copied: a row still holding
+		# nothing but its label is the empty section the renderer dropped.
+		if clip | grep -qF '🔬'; then
+			bad "an untouched unset line reached the clipboard"
+		else
+			ok "revealing unset lines does not add them to the copy"
+		fi
+
+		# Type into the first revealed row and tick it: that is a line the user
+		# supplied, and the toggle re-copies (something was copied on open).
+		xdotool mousemove --window "$ID" 200 20 click 1
+		xdotool key --clearmodifiers ctrl+End
+		xdotool type --delay 30 'Pentax MX'
+		xdotool mousemove --window "$ID" 18 20 click 1
+		if wait_clip 'Pentax MX' 15; then
+			ok "a filled-in unset line joins the copy when ticked"
+		else
+			bad "a filled-in, ticked unset line never reached the clipboard"
+		fi
+		if clip | grep -qF '🔬'; then
+			bad "the other untouched unset lines came along with it"
+		else
+			ok "the other untouched unset lines are still dropped"
+		fi
+
+		# Hiding is a real undo: the rows go, the window shrinks back, and what
+		# was typed into them leaves the clipboard with them.
+		xdotool mousemove --window "$ID" $((WIDTH - 249)) $((HEIGHT - 22))
+		sleep 0.5
+		xdotool click 1
+		sleep 1
+		eval "$(xdotool getwindowgeometry --shell "$ID")"
+		if [ "$HEIGHT" -eq "$SHUT_H" ]; then
+			ok "Hide unset shrinks the window back"
+		else
+			bad "window is ${HEIGHT}px after Hide unset, expected $SHUT_H"
+		fi
+		if wait_clip_gone 'Pentax MX' 15; then
+			ok "hiding an unset line takes it off the clipboard too"
+		else
+			bad "a hidden unset line is still being copied"
+		fi
+
+		press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
+		wait $UPID 2>/dev/null
+	else
+		bad "window never appeared for the unset-line checks"
+		kill $UPID 2>/dev/null
+	fi
+fi
+
+say "5. copy_on_open = false"
+
+# The clipboard must stay untouched until the user asks for it: the point of the
+# switch is reading a photograph's metadata without losing what you had copied.
+fresh_start
+sed 's/^copy_on_open = true/copy_on_open = false/' "$CFG_SRC" >"$WORK/config-nocopy.toml"
+grep -q '^copy_on_open = false' "$WORK/config-nocopy.toml" ||
+	die "config.default.toml no longer has the copy_on_open line this rewrites"
+wine_config "$WORK/config-nocopy.toml"
+
+NOCOPY_FIRST="$(host "$SHOT" | tail -n +3 | head -1)"
+NOCOPY_LAST="$(host "$SHOT" | tail -1)"
+SENTINEL="wine-check-nocopy-$$"
+printf '%s' "$SENTINEL" | xclip -selection clipboard
+(runexe "$WORK/nocopy.log" "$SHOT") &
+NPID=$!
+if wait_window 20; then
+	ID="$(win_id)"
+	eval "$(xdotool getwindowgeometry --shell "$ID")"
+	sleep 3 # nothing to wait *for*: the check is that nothing happens
+	if [ "$(clip)" = "$SENTINEL" ]; then
+		ok "copy_on_open = false leaves the clipboard alone on open"
+	else
+		bad "the window copied on open despite copy_on_open = false"
+	fi
+
+	# A toggle before the first copy is still only part of deciding what to
+	# copy — it must not start copying on the user's behalf.
+	xdotool windowactivate --sync "$ID"
+	xdotool mousemove --window "$ID" 18 20 click 1
+	sleep 2
+	if [ "$(clip)" = "$SENTINEL" ]; then
+		ok "unticking a line before the first copy leaves the clipboard alone"
+	else
+		bad "a checkbox toggle copied despite copy_on_open = false"
+	fi
+
+	# Copy, then close *before* reading the clipboard. This is the lazy-publish
+	# trap in its sharpest form: while another X client owns the selection and
+	# the Wine window is up, Wine keeps the copied text to itself and only takes
+	# the X selection when the process exits — verified against +clipboard
+	# traces, which show the block exported at exit and never before. The
+	# auto-copy path never hits it (that copy happens before the window is
+	# shown, and is published straight away), which is why only this section
+	# needs the dance. Nothing here is Windows behaviour; on Windows the copy
+	# lands on the clipboard immediately.
+	xdotool mousemove --window "$ID" $((WIDTH - 53)) $((HEIGHT - 22))
+	sleep 0.5
+	xdotool click 1
+	sleep 1
+	press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
+	wait $NPID 2>/dev/null
+
+	if wait_clip "$NOCOPY_LAST" 15; then
+		ok "Copy still copies with copy_on_open = false"
+	else
+		bad "Copy did not copy with copy_on_open = false"
+	fi
+	if clip | grep -qF "$NOCOPY_FIRST"; then
+		bad "the line unticked before the copy was copied anyway"
+	else
+		ok "the copy respects a line unticked before it"
+	fi
+else
+	bad "window never appeared for the copy_on_open checks"
+	kill $NPID 2>/dev/null
+fi
+wine_config "$CFG_SRC"
+
+say "6. HKCU registration"
 regkeys() { # count of our verb keys currently in user.reg
 	local n
 	"$WINESERVER" -k 2>/dev/null # flush: Wine writes user.reg lazily

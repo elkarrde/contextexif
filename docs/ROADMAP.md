@@ -32,6 +32,30 @@ Rationale: `docs/DESIGN.md` §"Future: per-copy separator choice";
 `config.default.toml` (end of file). Size: small on the config side, moderate in
 the window.
 
+## v2 — an application icon
+
+**Asked for 2026-08-27; parked the same day**, deliberately: the mark itself is
+a design decision, not a coding one, and the plumbing under it is more than it
+looks. `iconValue` in `internal/shellmenu/keys.go` already registers
+`<exe>,0` — the exe's first icon resource — so the day the binary carries one
+it appears in Explorer with no re-registration and no key change. What is
+missing is the resource itself, and Go has no way to embed one: it takes a
+`.syso` COFF object beside the package, which normally means adding
+`goversioninfo` or `rsrc` as a dependency. This repo has two dependencies and
+intends to keep it that way, so the honest options are a hand-written `.syso`
+generator committed under a build-tag-`ignore` file (the `make_fixtures.go`
+precedent) or one of those tools run out-of-tree and its output committed. Size:
+small for the mark, moderate for the plumbing.
+
+## v2 — suggest a TOML editor on the website
+
+0.7.0 made **Settings** open Notepad rather than the `.toml` association, which
+on a stock Windows is the app picker (see `CHANGELOG.md`). `settings_editor` in
+`[general]` names a better editor for anyone who has one — and the website,
+when it exists, is where to suggest a few (Notepad++, VS Code, Sublime) with
+the one-line config that points contextexif at them. Nothing to build here; it
+is a documentation obligation on a document that does not exist yet.
+
 ## v2/v3 — a Settings editor, and a Settings button
 
 **Asked for 2026-08-26; reverses the "no settings UI" line in `docs/DESIGN.md`
@@ -54,7 +78,12 @@ Shape, roughly in order of cost:
 3. **A real editor window.** The generally useful subset is per-section:
    on/off, emoji, joiner, order — plus the attribution settings and the
    booleans. A second Win32 window with a row per section, saving back to
-   `config.toml` and re-rendering the block behind it.
+   `config.toml` and re-rendering the block behind it. Note that 0.7.0 added
+   three more settings to expose (`copy_on_open`, `settings_editor`, and
+   per-section `checked_by_default`) and, in `nameTheOwner`, one value the
+   editor must show as *derived* rather than empty: a blank `default_artist`
+   means "use the Windows account name", and an editor that writes the resolved
+   name back into the file would silently freeze it.
 
 **Decided 2026-08-26, implemented 2026-08-27 in `save.go` — the app does not round-trip TOML comments.** Preserving
 the comments that document `config.toml` while writing it back is the expensive

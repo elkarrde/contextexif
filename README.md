@@ -26,9 +26,14 @@ boxes only shape what lands on the clipboard — they do not touch the JPEG.
 3. It renders the configured sections as an emoji-labelled block.
 4. A small window opens with the block pre-filled and **already copied to the
    clipboard** — one line per row, each with a checkbox in front of it. Untick
-   a line (the `©` line, say) to leave it out: the clipboard updates on the
-   spot. Edit any line if you like, press **Copy** to re-copy, `Esc` or close
-   to exit.
+   a line (the `©` line, say) to leave it out: it greys out and the clipboard
+   updates on the spot. **Show unset** adds a row for every section this
+   photograph had nothing for, ready to be typed into. Edit any line if you
+   like, press **Copy** to re-copy, `Esc` or close to exit.
+
+   Set `copy_on_open = false` if you would rather nothing reached the clipboard
+   until you press **Copy** — handy for reading a file's metadata without
+   losing what you had copied.
 
 The block is meant to be pasted straight into a caption, post, or notes field.
 
@@ -51,7 +56,7 @@ contextexif.exe -uninstall
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 `contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.6.0.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.7.0.exe`.
 
 ## Metadata sources
 
@@ -84,10 +89,17 @@ so the app works standalone with zero setup.
 
 The **Settings** button in the window creates that file for you: it writes the
 documented default — comments and all — to `%APPDATA%\contextexif\config.toml`
-and opens it in whatever your machine associates with `.toml`. An existing
-config is never overwritten, and if nothing is registered for the file type the
-app tells you where it put it. Edit, save, and the next run picks it up; no
-rebuild needed to change emoji, field lists, or separators.
+and opens it in **Notepad**. (Not in whatever is associated with `.toml`:
+nothing is, on a stock Windows, so the shell answers with the "How do you want
+to open this file?" picker instead of an editor. Name a better one with
+`settings_editor` — anything on `PATH` or a full path — and it is used instead.)
+An existing config is never overwritten. Edit, save, and the next run picks it
+up; no rebuild needed to change emoji, field lists, or separators.
+
+Every `[[section]]` also takes `checked_by_default = false`, which renders its
+line in the window with the box unticked — present when you want it, out of
+every paste that does not. That is the setting the `©` line asked for: it ships
+ticked, and is one edit away from not being.
 
 The `🌐` line falls back to the JPEG's GPS coordinates when no place name was
 recorded: `location_from_gps` in `[general]` renders them as `45.7746°N,
@@ -107,6 +119,12 @@ today's year and `"none"` drops it.
 none of the configured attribution is applied to it — your "All rights reserved"
 does not belong on another photographer's frame, and that outranks
 `override_exif`. Leave `owner` empty to skip the question entirely.
+
+Nothing personal ships in the embedded config: `default_artist` and `owner` are
+both empty there, and when both are, contextexif fills them from your Windows
+account's own name at run time (falling back to `ContextEXIF User` when the
+account is called something like `Administrator`). Put your name in
+`config.toml` to say it outright — a configured name always wins.
 
 ## Build
 
@@ -140,7 +158,7 @@ by `wine-check.sh`, which runs the real cross-compiled `.exe` under Wine:
 ```
 
 It builds the `.exe`, opens the window, drives it with `xdotool`, reads the
-clipboard back with `xclip`, and inspects the prefix's `user.reg` — 25 checks in
+clipboard back with `xclip`, and inspects the prefix's `user.reg` — 35 checks in
 all. The copied block is diffed against the **host** build's output, so the two
 builds of the shared parse/format core cannot drift apart unnoticed.
 

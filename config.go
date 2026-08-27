@@ -33,6 +33,21 @@ type General struct {
 	ShowAuthorCopyright bool `toml:"show_author_copyright"`
 	EnableExifFallback  bool `toml:"enable_exif_fallback"`
 
+	// CopyOnOpen decides whether the window copies the block the moment it
+	// appears (the default) or waits for a deliberate action — a Copy click or
+	// a checkbox toggle. Off is for reading a photo's metadata without
+	// disturbing a clipboard you were using for something else.
+	//
+	// A pointer because the default is *true*: a config.toml written before
+	// this key existed leaves it absent, and an absent key must mean the
+	// documented default, not the zero value. Read it through CopiesOnOpen.
+	CopyOnOpen *bool `toml:"copy_on_open,omitempty"`
+
+	// SettingsEditor is the program the Settings button opens config.toml
+	// with. Empty (the default) means Notepad — see ui.OpenInEditor for why
+	// the file's own type association is deliberately not consulted.
+	SettingsEditor string `toml:"settings_editor,omitempty"`
+
 	// LocationFromGPS renders the 🌐 line from the JPEG's GPS coordinates when
 	// nothing else supplied a location: GPSCoords (the default) writes them out,
 	// GPSOpenStreetMap / GPSGoogleMaps write a map link instead, GPSOff reads no
@@ -47,6 +62,22 @@ const (
 	GPSGoogleMaps    = "gmaps"  // a maps.google.com link
 	GPSOff           = "off"    // do not read GPS
 )
+
+// CopiesOnOpen reports whether the window copies to the clipboard as soon as it
+// opens. An absent key (nil) means the shipped default, which is on — the
+// auto-copy is the reason the app exists at all, and the toggle is for the
+// occasions when reading beats copying.
+func (g General) CopiesOnOpen() bool { return boolOrDefault(g.CopyOnOpen, true) }
+
+// boolOrDefault resolves an optional TOML boolean: nil (the key is absent from
+// the user's config.toml, which is how every config predating a new key looks)
+// means the documented default rather than Go's zero value.
+func boolOrDefault(b *bool, def bool) bool {
+	if b == nil {
+		return def
+	}
+	return *b
+}
 
 // GPSMode returns the configured GPS rendering, resolving "" (a config.toml
 // predating the key) and unrecognised values to the default, for the same
@@ -79,6 +110,13 @@ type Section struct {
 	// Comments block with EXIF fallback; "exif_standard" reads IFD0 tags
 	// directly (used by the attribution section).
 	Source string `toml:"source,omitempty"`
+
+	// Checked is the state of this line's include checkbox when the window
+	// opens: nil/true means checked (the line is in the first copy), false
+	// means the line is shown but excluded until ticked. The © line is what
+	// this exists for — it belongs in the window, but not in every paste.
+	// Read it through CheckedByDefault; a pointer for the reason CopyOnOpen is.
+	Checked *bool `toml:"checked_by_default,omitempty"`
 }
 
 // SourceExifStandard is the Section.Source value that reads standard IFD0 tags
@@ -134,6 +172,11 @@ func (a Attribution) YearMode() string {
 		return YearCapture
 	}
 }
+
+// CheckedByDefault reports whether this section's line starts included in the
+// copy. Absent means checked: a line the app decided to render is one the user
+// asked for, unless the config says otherwise.
+func (s Section) CheckedByDefault() bool { return boolOrDefault(s.Checked, true) }
 
 // JoinerOrDefault returns the section's joiner, or DefaultJoiner when unset.
 func (s Section) JoinerOrDefault() string {

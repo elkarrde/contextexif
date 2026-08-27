@@ -35,7 +35,7 @@ import (
 // versioning convention in CHANGELOG.md: the minor for anything visible (a
 // window-layout or behaviour change, a change in how metadata is parsed), the
 // patch for a batch of fixes or small tweaks.
-const version = "0.6.0"
+const version = "0.7.0"
 
 func main() {
 	args := os.Args[1:]
@@ -68,32 +68,78 @@ func run(path string) error {
 	if err != nil {
 		return err
 	}
+	nameTheOwner(&cfg.Attribution)
 
 	fields, err := meta.Resolve(data, cfg)
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	return ui.Present(filepath.Base(path), version, render.Block(cfg, fields), openSettings)
+	return ui.Present(ui.Request{
+		FileName:   filepath.Base(path),
+		Version:    version,
+		Lines:      presentable(render.Lines(cfg, fields)),
+		CopyOnOpen: cfg.General.CopiesOnOpen(),
+		Settings:   func() error { return openSettings(cfg) },
+	})
+}
+
+// nameTheOwner fills in who "you" are when the configuration does not say.
+//
+// The shipped config.default.toml carries no name — it is embedded in every
+// copy of the binary, and one photographer's name has no business in another's
+// default output — so on a machine that has never been configured the © line
+// would have nothing to put on it. The OS account answers that well enough
+// (contextexif.AccountArtist, which falls back to a placeholder when the account
+// is called something like "Administrator").
+//
+// Owner is filled from the same name, and this is the part worth being careful
+// about: owner is what stops the configured attribution being stamped on a
+// photograph somebody else took. Leaving it empty while filling in an artist
+// would mean an auto-detected name quietly claiming the copyright on a
+// stranger's frame. They travel together or not at all.
+func nameTheOwner(a *contextexif.Attribution) {
+	if a.DefaultArtist != "" {
+		return
+	}
+	a.DefaultArtist = contextexif.AccountArtist()
+	if a.Owner == "" {
+		a.Owner = a.DefaultArtist
+	}
+}
+
+// presentable turns the rendered lines into the window's rows. The two types
+// are deliberately separate — render knows about sections, ui knows about rows,
+// and neither imports the other — so this is where one becomes the other.
+func presentable(lines []render.Line) []ui.Line {
+	out := make([]ui.Line, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, ui.Line{Text: l.Text, Checked: l.Checked, Unset: l.Unset})
+	}
+	return out
 }
 
 // openSettings backs the window's Settings button: make sure a config.toml
-// exists at the override path, then hand it to the shell. Seeding writes the
+// exists at the override path, then open it in an editor. Seeding writes the
 // *documented* default — the copy with the comments that explain every key —
 // because until there is a settings editor, reading that file is how settings
 // are changed, and a commented file that already exists beats a schema you have
 // to learn. It is deliberately the app's only write to that path today (see
 // contextexif.Save for the generated form a future editor will write).
 //
-// The error is written to be read by a person: on a machine with nothing
-// registered for .toml the shell cannot open it, and then the useful thing to
-// say is where the file is.
-func openSettings() error {
+// Which editor is ui.OpenInEditor's business: Notepad unless settings_editor
+// names another, never the shell's file-type association, which on a stock
+// Windows box answers a .toml with the "How do you want to open this file?"
+// picker rather than an editor.
+//
+// The error is written to be read by a person: if not even Notepad will start,
+// the useful thing to say is where the file is.
+func openSettings(cfg contextexif.Config) error {
 	path, _, err := contextexif.Seed()
 	if err != nil {
 		return err
 	}
-	if err := ui.OpenInEditor(path); err != nil {
+	if err := ui.OpenInEditor(path, cfg.General.SettingsEditor); err != nil {
 		return fmt.Errorf("Settings file:\n%s\n\nIt could not be opened automatically (%v) — open it in a text editor.", path, err)
 	}
 	return nil

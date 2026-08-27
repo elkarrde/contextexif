@@ -12,27 +12,47 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 )
 
 // Present prints the formatted block to stdout, headed by the "<file> ·
 // ContextEXIF" title the Windows window shows in its caption. This is the
 // development/CLI fallback for non-Windows platforms — the native window (with
 // its per-line include checkboxes and edit boxes) and the clipboard integration
-// are Windows-only in v1, so every line is printed. Returns nil always.
+// are Windows-only in v1.
 //
-// settings is accepted and ignored: there is no window here to put a button on,
-// and printing a block is not an interaction the user can act on. The parameter
-// exists so the two builds share one call in cmd.
-func Present(fileName, version, text string, settings func() error) error {
-	fmt.Fprintf(os.Stdout, "%s · ContextEXIF (%s)\n\n%s\n", fileName, version, text)
+// Only the checked lines go to stdout: they are what the window would put on
+// the clipboard, and wine-check.sh diffs this output against the Windows
+// build's clipboard, so the two must mean the same thing — which is also why
+// the sections the photograph left unset (the ones the window offers behind
+// "Show unset") are listed on *stderr* instead. They are useful to see while
+// developing; they are not part of the block. CopyOnOpen is irrelevant with no
+// clipboard to protect, and req.Settings has no button here to sit on.
+func Present(req Request) error {
+	fmt.Fprintf(os.Stdout, "%s · ContextEXIF (%s)\n\n%s\n", req.FileName, req.Version, req.Text())
+
+	var unset []string
+	for _, l := range req.Lines {
+		if l.Unset {
+			// The label without its separator: "🔭", not "🔭: ".
+			unset = append(unset, strings.TrimRight(strings.TrimSpace(l.Text), ":"))
+		}
+	}
+	if len(unset) > 0 {
+		fmt.Fprintf(os.Stderr, "unset: %s\n", strings.Join(unset, " "))
+	}
 	return nil
 }
 
-// OpenInEditor opens a file with the desktop's handler, the non-Windows
-// counterpart of ShellExecute. xdg-open is the portable spelling on the Linux
-// desktops this would run on; anything else is reported rather than guessed at.
-func OpenInEditor(path string) error {
-	cmd := exec.Command("xdg-open", path)
+// OpenInEditor opens a file in the configured editor, or with the desktop's
+// handler — the non-Windows counterpart of ShellExecute. xdg-open is the
+// portable spelling on the Linux desktops this would run on; anything else is
+// reported rather than guessed at.
+func OpenInEditor(path, editor string) error {
+	if editor == "" {
+		editor = "xdg-open"
+	}
+	cmd := exec.Command(editor, path)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("could not open %s: %w", path, err)
 	}

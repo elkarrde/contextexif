@@ -41,6 +41,33 @@ import (
 
 var update = flag.Bool("update", false, "rewrite testdata/*.golden from the current output")
 
+// The attribution identity these tests configure. The shipped config carries no
+// name — cmd fills default_artist from the OS account when it is empty (see
+// nameTheOwner) — and an OS account name is different on every machine, which
+// would make the golden files unreproducible. So the tests name the photographer
+// themselves, exactly as a configured config.toml does, and the goldens stay
+// about the parse and the render rather than about who ran the suite.
+const (
+	testArtist    = "Neven Falica <nfalica@gmail.com>"
+	testCopyright = "All rights reserved. Do not use without permission."
+	testOwner     = "Neven Falica"
+)
+
+// testConfig is the embedded default plus that identity. Deliberately not
+// contextexif.Load(): Load would pick up a developer's own %APPDATA%/~/.config
+// override and make these tests depend on the machine they run on.
+func testConfig(t *testing.T) contextexif.Config {
+	t.Helper()
+	cfg, err := contextexif.Default()
+	if err != nil {
+		t.Fatalf("embedded default config: %v", err)
+	}
+	cfg.Attribution.DefaultArtist = testArtist
+	cfg.Attribution.DefaultCopyright = testCopyright
+	cfg.Attribution.Owner = testOwner
+	return cfg
+}
+
 func TestFixtures(t *testing.T) {
 	tests := []struct {
 		file string
@@ -275,13 +302,7 @@ func TestFixtures(t *testing.T) {
 		},
 	}
 
-	// The embedded default config, deliberately not contextexif.Load(): Load
-	// would pick up a developer's own %APPDATA%/~/.config override and make
-	// these tests depend on the machine they run on.
-	cfg, err := contextexif.Default()
-	if err != nil {
-		t.Fatalf("embedded default config: %v", err)
-	}
+	cfg := testConfig(t)
 
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -332,10 +353,7 @@ func TestFixtures(t *testing.T) {
 func TestAttributionSettings(t *testing.T) {
 	block := func(t *testing.T, file string, tweak func(*contextexif.Attribution)) string {
 		t.Helper()
-		cfg, err := contextexif.Default()
-		if err != nil {
-			t.Fatalf("embedded default config: %v", err)
-		}
+		cfg := testConfig(t)
 		tweak(&cfg.Attribution)
 
 		data, err := os.ReadFile(filepath.Join("testdata", file))
@@ -429,10 +447,7 @@ func TestGPSLocation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.mode, func(t *testing.T) {
-			cfg, err := contextexif.Default()
-			if err != nil {
-				t.Fatalf("embedded default config: %v", err)
-			}
+			cfg := testConfig(t)
 			cfg.General.LocationFromGPS = tt.mode
 
 			fields, err := meta.Resolve(data, cfg)
@@ -456,10 +471,7 @@ func TestGPSLocation(t *testing.T) {
 func TestOwnerRule(t *testing.T) {
 	block := func(t *testing.T, file string, tweak func(*contextexif.Attribution)) string {
 		t.Helper()
-		cfg, err := contextexif.Default()
-		if err != nil {
-			t.Fatalf("embedded default config: %v", err)
-		}
+		cfg := testConfig(t)
 		tweak(&cfg.Attribution)
 
 		data, err := os.ReadFile(filepath.Join("testdata", file))
@@ -510,10 +522,7 @@ func TestFixtureNoRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
 	}
-	cfg, err := contextexif.Default()
-	if err != nil {
-		t.Fatalf("embedded default config: %v", err)
-	}
+	cfg := testConfig(t)
 	data := append([]byte(nil), before...)
 	if _, err := meta.Resolve(data, cfg); err != nil {
 		t.Fatalf("Resolve: %v", err)

@@ -46,6 +46,10 @@ var (
 	procGetWindowTextLengthW = user32.NewProc("GetWindowTextLengthW")
 	procGetWindowTextW       = user32.NewProc("GetWindowTextW")
 	procGetSystemMetrics     = user32.NewProc("GetSystemMetrics")
+	procGetWindowRect        = user32.NewProc("GetWindowRect")
+	procSetWindowPos         = user32.NewProc("SetWindowPos")
+	procSetWindowTextW       = user32.NewProc("SetWindowTextW")
+	procInvalidateRect       = user32.NewProc("InvalidateRect")
 	procSetFocus             = user32.NewProc("SetFocus")
 	procIsDialogMessageW     = user32.NewProc("IsDialogMessageW")
 	procAdjustWindowRect     = user32.NewProc("AdjustWindowRect")
@@ -109,8 +113,19 @@ const (
 	// leaves grey patches on a COLOR_WINDOW-white window.
 	wmCtlColorStatic = 0x0138
 
-	swShow       = 5
+	// The same question from an EDIT control, which is where an unchecked
+	// line's text is greyed out.
+	wmCtlColorEdit = 0x0133
+
+	swHide       = 0
 	swShowNormal = 1
+	swShow       = 5
+	swShowNA     = 8 // show without activating: revealing the unset rows must
+	//                  not pull focus out of the row being edited
+
+	// SetWindowPos flags: change the size only, leaving position and Z order.
+	swpNoZOrder = 0x0004
+	swpNoMove   = 0x0002
 
 	// ShellExecute reports success as a value *above* 32; anything at or below
 	// is an error code (SE_ERR_NOASSOC = 31 when nothing is registered to open
@@ -121,6 +136,7 @@ const (
 	gmemMoveable    = 0x0002
 	colorWindow     = 5
 	colorWindowText = 8
+	colorGrayText   = 17
 	idcArrow        = 32512
 	defaultGUIFont  = 17
 	smCxScreen      = 0
@@ -136,6 +152,8 @@ const (
 	idCopy      = 1002
 	idVer       = 1003
 	idSettings  = 1004
+	idShowUnset = 1005
+	idHint      = 1006
 	idCheckBase = 2000
 	idEditBase  = 3000
 )
@@ -213,27 +231,61 @@ func messageBox(text, caption string, flags uint32) {
 	_, _ = windows.MessageBox(0, t, c, flags)
 }
 
-// OpenInEditor hands a file to the shell, which opens it in whatever the user
-// has associated with the type — Notepad, VS Code, whatever is registered for
-// .toml. An error here is expected on a clean machine (nothing is associated
-// with .toml by default), so the caller is told rather than the failure being
-// swallowed: knowing where the file is beats not opening it.
-func OpenInEditor(path string) error {
-	p, err := windows.UTF16PtrFromString(path)
+// OpenInEditor opens the settings file in editor, or in Notepad when editor is
+// empty.
+//
+// Handing the .toml to the shell and letting the association decide — the
+// obvious thing, and what this did through 0.6.0 — is wrong on a stock Windows
+// box: nothing is registered for .toml, so instead of an editor the user gets
+// "How do you want to open this file?" and a list of every app on the machine.
+// A settings button that answers with a puzzle is worse than no button. Notepad
+// opens any text file and is on every Windows install, so it is what the button
+// runs; anyone who prefers a real TOML editor names it in the config
+// (settings_editor), which is both the escape hatch and self-documenting, since
+// the key sits in the very file the button opens.
+//
+// If the named editor will not start, Notepad is still tried — a typo in the
+// setting must not lock the user out of the file that holds it. If even Notepad
+// will not start, the caller is told, since knowing where the file is beats not
+// opening it.
+func OpenInEditor(path, editor string) error {
+	// The path is quoted: it lands in %APPDATA%, which on a machine whose
+	// account name has a space in it ("C:\Users\Neven Falica\...") would
+	// otherwise reach the editor as two arguments and open neither.
+	args, err := windows.UTF16PtrFromString(`"` + path + `"`)
 	if err != nil {
 		return err
 	}
-	r, _, _ := procShellExecuteW.Call(
+	defer runtime.KeepAlive(args)
+
+	if editor != "" {
+		exe, err := windows.UTF16PtrFromString(editor)
+		if err != nil {
+			return err
+		}
+		r, _, _ := procShellExecuteW.Call(
+			0,
+			uintptr(unsafe.Pointer(verbOpenPtr)),
+			uintptr(unsafe.Pointer(exe)),
+			uintptr(unsafe.Pointer(args)),
+			0, swShowNormal,
+		)
+		runtime.KeepAlive(exe)
+		if r > shellExecOK {
+			return nil
+		}
+	}
+
+	if r, _, _ := procShellExecuteW.Call(
 		0,
 		uintptr(unsafe.Pointer(verbOpenPtr)),
-		uintptr(unsafe.Pointer(p)),
-		0, 0, swShowNormal,
-	)
-	if r <= shellExecOK {
-		return errors.New("ui: no application is associated with this file type")
+		uintptr(unsafe.Pointer(notepadPtr)),
+		uintptr(unsafe.Pointer(args)),
+		0, swShowNormal,
+	); r > shellExecOK {
+		return nil
 	}
-	runtime.KeepAlive(p)
-	return nil
+	return errors.New("ui: Notepad would not open it")
 }
 
 // clipboardSetText places s on the clipboard as CF_UNICODETEXT. The text is

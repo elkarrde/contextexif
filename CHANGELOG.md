@@ -24,6 +24,88 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-08-27
+
+Everything in this release came out of using 0.6.0 on Windows for a day. It is
+mostly window work — what the window shows, what it copies, and when — plus the
+end of one embarrassment: the shipped configuration no longer carries its
+author's name.
+
+### Added
+
+- **Lines the photograph never had.** A **Show unset** button reveals a row for
+  every section the missing-value rule dropped — the lab, the filter, a place
+  name — each holding just its label (`🧪: `) and waiting to be typed into.
+  Until now those sections were simply invisible, and adding one by hand meant
+  editing another line and hoping. Two rules keep them honest, both of them the
+  window copying what it shows: a row still holding nothing but its label is
+  dropped even when ticked, and **Hide unset** takes what was typed off the
+  clipboard along with the row. Section granularity, not field: a line is one
+  section, so a partly-filled lab line still cannot be split apart.
+
+- **`copy_on_open`** in `[general]`. On (the default) is what the app has always
+  done: the block reaches the clipboard the moment the window appears. Off means
+  nothing is copied until you ask — the Copy button, or a checkbox toggle once
+  something has been copied — so the window can be used to *read* a photograph's
+  metadata without losing whatever the clipboard was holding.
+
+- **`checked_by_default`** on any `[[section]]`, and set on the © line where it
+  was asked for. `false` renders the line in the window with its box unticked:
+  present when you want it, one click away, out of every paste that does not.
+
+- **`settings_editor`** in `[general]`, and Notepad as the fallback. See below.
+
+- **An "Esc to close" hint**, grey, beside the version label — the window has
+  always closed on Esc, and nothing said so.
+
+- **`AccountArtist`** (`account.go`): the OS account's display name, with the
+  generic ones (`User`, `Administrator`, `Owner`, `Default`, …) filtered out in
+  favour of the placeholder `ContextEXIF User`. A name that belongs to nobody is
+  worse on a copyright line than an obvious placeholder.
+
+- Ten `wine-check.sh` checks (35 now): the Show unset geometry and its two
+  drop rules, Hide unset shrinking the window back and taking the typed line off
+  the clipboard with it, and the whole `copy_on_open = false` story — nothing on
+  open, nothing on a toggle, and Copy still copying what is ticked.
+
+### Changed
+
+- **Settings opens Notepad, not the file-type association.** Clicking Settings
+  on a stock Windows box produced the "How do you want to open this file?" app
+  picker, because nothing is registered for `.toml` — a settings button that
+  answers with a puzzle. It now runs Notepad, which is on every Windows install;
+  `settings_editor = "code"` (or a full path) names something better, and a typo
+  there falls back to Notepad rather than locking you out of the file that holds
+  the setting.
+
+- **The shipped `config.default.toml` names nobody.** `default_artist` and
+  `owner` ship empty; when both are, `cmd` fills them from the OS account at run
+  time. The config is embedded in every copy of the binary, and one
+  photographer's name has no business in another photographer's default output.
+  The two fill in together on purpose: an auto-detected artist with no owner set
+  would let your copyright notice attach itself to a photograph somebody else
+  took. **If you were relying on the embedded defaults, click Settings and put
+  your name in `config.toml`** — a configured name always wins over the account.
+
+- **An unchecked line is greyed out** (`WM_CTLCOLOREDIT` in the system's grey
+  text colour), so what is and is not going to the clipboard is visible without
+  reading the checkbox column.
+
+- The window is 620px wide by default, up from 560: the bottom bar now holds
+  three buttons, the version label and the hint.
+
+- `ui.Present` takes a `ui.Request` rather than six positional arguments, and
+  `render.Lines` — the section-aware form of `Block`, which is now written in
+  terms of it — is what the window is built from. The two cannot disagree about
+  what a line is, since there is one traversal.
+
+- `wine-check.sh` points both builds at one config file rather than letting each
+  find its own, which also stops the *developer's* own `config.toml` from
+  quietly deciding what the host build prints. It also matches our windows by
+  class as well as caption: matching the caption alone picked up any window
+  whose title happened to end in "ContextEXIF" — a terminal running this
+  project, for one, which then received every click aimed at the app.
+
 ## [0.6.0] — 2026-08-27
 
 The first half of the settings work (`docs/ROADMAP.md` §"a Settings editor"):

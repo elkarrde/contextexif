@@ -94,3 +94,90 @@ func TestAttributionToggle(t *testing.T) {
 		t.Errorf("attribution rendered despite toggle off:\n%s", out)
 	}
 }
+
+// TestLinesOffersUnsetSections covers what the window's "Show unset" button is
+// built on: every configured section comes back, the ones nothing filled marked
+// Unset and carrying just their label, and Block still prints only the rest.
+func TestLinesOffersUnsetSections(t *testing.T) {
+	cfg := mustDefault(t)
+	fields := map[string]string{"Camera": "Pentax MX"}
+
+	lines := render.Lines(cfg, fields)
+	if len(lines) != len(cfg.Sections) {
+		t.Fatalf("Lines() returned %d lines for %d sections", len(lines), len(cfg.Sections))
+	}
+
+	byKey := map[string]render.Line{}
+	for _, l := range lines {
+		byKey[l.Key] = l
+	}
+
+	if got := byKey["camera"]; got.Unset || got.Text != "📷: Pentax MX" {
+		t.Errorf("camera line = %+v, want the rendered line, not unset", got)
+	}
+	// The label alone, with the separator, ready to be typed into.
+	if got := byKey["lab"]; !got.Unset || got.Text != "🧪"+render.EmojiSep {
+		t.Errorf("lab line = %+v, want an unset line holding its label", got)
+	}
+	// An unset line is never pre-checked: there is nothing in it to include.
+	if byKey["lab"].Checked {
+		t.Error("an unset line must start unchecked")
+	}
+	// The attribution line keeps its symbol style even when unset.
+	if got := byKey["attribution"]; !got.Unset || got.Text != "© " {
+		t.Errorf("attribution line = %+v, want the symbol-style label", got)
+	}
+
+	if out := render.Block(cfg, fields); out != "📷: Pentax MX" {
+		t.Errorf("Block printed an unset section:\n%s", out)
+	}
+}
+
+// TestLinesCheckedByDefault covers the per-section checkbox state: on unless
+// the section says otherwise, which is what puts the © line in the window but
+// out of the first copy.
+func TestLinesCheckedByDefault(t *testing.T) {
+	cfg := mustDefault(t)
+	off := false
+	for i := range cfg.Sections {
+		if cfg.Sections[i].Key == "attribution" {
+			cfg.Sections[i].Checked = &off
+		}
+	}
+	fields := map[string]string{"Camera": "Pentax MX", "Artist": "Neven Falica"}
+
+	for _, l := range render.Lines(cfg, fields) {
+		switch l.Key {
+		case "camera":
+			if !l.Checked {
+				t.Error("camera line should start checked")
+			}
+		case "attribution":
+			if l.Unset {
+				t.Fatal("attribution should have rendered from the Artist field")
+			}
+			if l.Checked {
+				t.Error("checked_by_default = false did not reach the line")
+			}
+		}
+	}
+
+	// Block is unaffected: what is copied is the window's business, and the
+	// text block is still the whole rendered output.
+	if !strings.Contains(render.Block(cfg, fields), "© Neven Falica") {
+		t.Error("Block dropped a line that is merely unchecked")
+	}
+}
+
+// TestLinesHidesAttributionEntirely checks that show_author_copyright = false
+// removes the © line rather than offering it as unset — the switch says the
+// line is not wanted, and "Show unset" must not hand it back.
+func TestLinesHidesAttributionEntirely(t *testing.T) {
+	cfg := mustDefault(t)
+	cfg.General.ShowAuthorCopyright = false
+	for _, l := range render.Lines(cfg, map[string]string{"Artist": "Neven Falica"}) {
+		if l.Key == "attribution" {
+			t.Errorf("attribution line survived show_author_copyright = false: %+v", l)
+		}
+	}
+}

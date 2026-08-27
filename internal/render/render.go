@@ -37,18 +37,54 @@ func sepFor(s contextexif.Section) string {
 	return EmojiSep
 }
 
+// Line is one section's output, with what the window needs to know about it:
+// which section it came from, whether anything filled it, and whether its
+// include checkbox starts ticked.
+//
+// An Unset line is a section the missing-value rule dropped — nothing in the
+// photograph filled it. Block never prints one; the window offers them behind
+// its "Show unset" button, so a lab or a location the metadata never carried
+// can still be typed in by hand at copy time. Its Text is the bare label
+// ("🧪: "), which is both the prompt and the prefix of whatever gets typed.
+type Line struct {
+	Key     string // the section's config key
+	Text    string // the rendered line, or the bare label when Unset
+	Unset   bool   // no field had a value; not part of Block's output
+	Checked bool   // the section's checked_by_default (never true when Unset)
+}
+
+// Lines renders every configured section, present or not, in order. It is what
+// the window is built from; Block is the same result as text, and the two share
+// this one traversal so the window can never disagree with the block.
+//
+// The attribution section is skipped entirely (not returned as unset) when
+// show_author_copyright is off: that switch says the © line is not wanted, and
+// offering it under "Show unset" would put it back.
+func Lines(cfg contextexif.Config, fields map[string]string) []Line {
+	var out []Line
+	for _, s := range cfg.OrderedSections() {
+		if s.Key == "attribution" && !cfg.General.ShowAuthorCopyright {
+			continue
+		}
+		if text, ok := renderSection(s, fields); ok {
+			out = append(out, Line{Key: s.Key, Text: text, Checked: s.CheckedByDefault()})
+			continue
+		}
+		out = append(out, Line{Key: s.Key, Text: s.Emoji + sepFor(s), Unset: true})
+	}
+	return out
+}
+
 // Block renders the full formatted output for the given fields. Sections whose
 // every field is empty are dropped (no blank lines, no dangling joiners); the
 // attribution section is skipped entirely when show_author_copyright is off.
 func Block(cfg contextexif.Config, fields map[string]string) string {
 	var lines []string
-	for _, s := range cfg.OrderedSections() {
-		if s.Key == "attribution" && !cfg.General.ShowAuthorCopyright {
+	for _, l := range Lines(cfg, fields) {
+		if l.Unset {
 			continue
 		}
-		if line, ok := renderSection(s, fields); ok {
-			lines = append(lines, line)
-		}
+		lines = append(lines, l.Text)
 	}
 	return strings.Join(lines, "\n")
 }

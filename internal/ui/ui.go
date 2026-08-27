@@ -11,18 +11,65 @@
 //
 // The window contract (Windows), per docs/DESIGN.md:
 //   - A single window: one row per rendered line — an include checkbox and an
-//     editable textbox holding that line — plus a "Copy" button and
-//     Cancel/close. No menu bar, no in-app settings.
-//   - The block is copied to the clipboard immediately on open with every line
-//     checked, so click-away or Esc is enough when the default output is
-//     wanted.
+//     editable textbox holding that line — plus "Show unset", "Settings" and
+//     "Copy" buttons. No menu bar.
+//   - The block is copied to the clipboard immediately on open (unless
+//     CopyOnOpen is off), so click-away or Esc is enough when the default
+//     output is wanted.
 //   - Unchecking a line drops it from the copy (the Copyright line, say) and
-//     re-copies straight away, so Esc after a toggle still pastes what the
-//     window shows as selected.
+//     re-copies straight away — but only once something has been copied at
+//     all, so a window opened with CopyOnOpen off stays off the clipboard
+//     until the user asks.
+//   - Lines the photograph left empty are offered behind "Show unset", so a
+//     lab or a place name nothing recorded can be typed in before copying.
 //   - "Copy" re-copies the current selection and edits, never the original
 //     parse. Nothing is written back to the image file.
 package ui
 
-// Present shows text to the user and copies it to the clipboard per the window
-// contract above. ShowError reports a fatal problem (e.g. wrong selection) in a
-// way appropriate to the platform.
+import "strings"
+
+// Line is one row of the window: the text of a rendered line, whether its
+// include checkbox starts ticked, and whether it is an "unset" line — a section
+// the photograph had nothing for, hidden until the user asks to see it and
+// dropped from the copy unless something is typed into it.
+type Line struct {
+	Text    string
+	Checked bool
+	Unset   bool
+}
+
+// Request is everything Present needs. It is a struct rather than a parameter
+// list because the window has grown several independent switches and a
+// positional call of six arguments says nothing about which is which at the
+// call site.
+type Request struct {
+	FileName   string // titles the window: "<file> · ContextEXIF"
+	Version    string // the bottom-left label
+	Lines      []Line // one row each, in render order
+	CopyOnOpen bool   // copy the checked lines the moment the window appears
+
+	// Settings, when non-nil, backs a "Settings" button. The caller decides
+	// what settings *are* — this package knows nothing about the config — and
+	// an error it returns is shown to the user, since a settings action that
+	// quietly does nothing is worse than one that explains itself.
+	Settings func() error
+}
+
+// Text is the block as the request would first copy it: the checked lines, in
+// order, joined by newlines. It is what the non-Windows fallback prints and
+// what the Windows window starts from.
+func (r Request) Text() string { return joinChecked(r.Lines) }
+
+func joinChecked(lines []Line) string {
+	var out []string
+	for _, l := range lines {
+		if l.Checked && !l.Unset {
+			out = append(out, l.Text)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// Present shows the request to the user and copies to the clipboard per the
+// window contract above. ShowError reports a fatal problem (e.g. wrong
+// selection) in a way appropriate to the platform.

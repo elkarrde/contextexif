@@ -35,6 +35,25 @@
 show_author_copyright = true
 enable_exif_fallback = true
 
+# Copy the block to the clipboard the moment the window opens (true, the
+# default), or only when you ask for it — the Copy button, or ticking and
+# unticking a line once something has been copied (false). Off is for reading a
+# photograph's metadata without disturbing a clipboard you were using for
+# something else; the window is identical either way.
+copy_on_open = true
+
+# The program the Settings button opens this file with. Empty (the default)
+# means Notepad, which is on every Windows install and opens any text file.
+#
+# The file's own .toml association is deliberately NOT consulted: nothing is
+# registered for .toml on a stock Windows, so the shell answers with the "How do
+# you want to open this file?" app picker instead of an editor. Name your editor
+# here to use it instead — anything on PATH or a full path, e.g.
+#   settings_editor = "notepad++.exe"
+#   settings_editor = "code"
+#   settings_editor = "C:\\Program Files\\Sublime Text\\subl.exe"
+settings_editor = ""
+
 # Fill the 🌐 location line from the JPEG's GPS coordinates, for the digital
 # frames that carry them. A place name from XMP or the Comments block always
 # wins — this only fills a line that would otherwise be empty, and there is no
@@ -141,7 +160,14 @@ label_prefix = { EI = "ISO " }
 # are empty. The editable window is where you strip these per-photo (e.g.
 # drop the email before pasting somewhere public) — nothing here is ever
 # written back to the file.
-default_artist    = "Neven Falica <nfalica@gmail.com>"
+# Leave default_artist empty and the app fills it at run time from the Windows
+# account's own display name, falling back to "ContextEXIF User" when
+# the account is called something like "User" or "Administrator" — a name that
+# belongs to nobody is worse on a copyright line than an obvious placeholder.
+# Set it here to say who you are outright; that always wins over the account.
+# (Nothing personal ships in this file: it is embedded in every copy of the
+# binary, and one photographer's name has no business in another's output.)
+default_artist    = ""
 default_copyright = "All rights reserved. Do not use without permission."
 
 # Who "you" are — the person the two values above belong to. When a JPEG names
@@ -150,8 +176,11 @@ default_copyright = "All rights reserved. Do not use without permission."
 # business on another photographer's frame, and that outranks override_exif
 # below. The comparison ignores case and any "<email>" trailer.
 # Leave empty to not ask the question at all: every field then falls back on its
-# own, which is what this did before 0.3.0.
-owner             = "Neven Falica"
+# own, which is what this did before 0.3.0 — except when default_artist is also
+# empty, in which case both are filled from the Windows account together. They
+# have to travel as a pair: an auto-detected name with no owner set would let
+# your copyright notice attach itself to a photograph somebody else took.
+owner             = ""
 
 # Which side wins when both the file and this config have a value.
 #   false (default) — the JPEG's own Artist/Copyright tags win; the defaults
@@ -179,6 +208,11 @@ fields   = ["Artist", "Copyright"]
 joiner   = " · "
 order    = 10
 source   = "exif_standard"   # reads IFD0 tags directly, not the Comments block
+# checked_by_default = false renders the line in the window but leaves its box
+# unticked, so it is one click away rather than in every paste. Any section
+# accepts the key; this is the one it was added for, since a © line is wanted
+# when publishing a photograph and in the way when jotting down exposure notes.
+checked_by_default = true
 # Confirmed format: "© Artist · Copyright", not a full sentence — matches
 # the symbol style, not the "Copyright by ... Do not use without permission"
 # prose style seen in one draft example.
