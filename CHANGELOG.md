@@ -24,7 +24,24 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-08-27
+
 ### Added
+
+- **A push/pull line.** `Push/Pull: +2` in the Comments block now renders
+  `↕️: +2`, on its own line straight after the film line — a push is a decision
+  about the film's speed and reads at a glance there, rather than buried in the
+  🧪 lab line or suffixed onto the film line (the deferred `@EI` idea). The
+  arrow is a placeholder in the same spirit as the exposure line's 🎬: 🔼, 📈 and
+  ⏫ all read fine, and swapping it is a one-line config change.
+
+  The `[[section]]` was only half of it: `Push/Pull` was missing from
+  `canonicalFields` in `internal/meta/exifnotes.go`, so `normalizeComments`
+  dropped the key before the renderer could ask for it. A section asking for a
+  field it never receives renders nothing, silently — worth knowing before
+  adding the next line. The standard's other unrendered keys (`Process`,
+  `Frame`, `Roll`, `Orientation`, `Notes`) stay dropped on purpose: no section
+  asks for them.
 
 - **Hand-authored Comments-block fixtures**, for the fields no camera writes.
   A lab's name, a place name, a filter stack and the roll CLI key vocabulary
@@ -38,12 +55,17 @@ after that version, so `README.md` names it too.
   and `comments-sparse.jpg` puts three keys in three sections so the 🧪 line
   renders its first field alone with no dangling joiner. 19 fixtures now.
 
-- Two things the roll-CLI-vocabulary fixture surfaced, both recorded in
-  `docs/ROADMAP.md` rather than acted on: **`Push/Pull` parses but renders
-  nowhere** (it is in the standard's vocabulary and no `[[section]]` uses it),
-  and the **filter section's `joiner = " + "` never fires** — a joiner joins a
-  section's *fields*, and that section has exactly one, so a stack renders
-  exactly as the source wrote it.
+  That fixture is what surfaced the push/pull gap above, and one more thing
+  recorded rather than acted on: the **filter section's `joiner = " + "` never
+  fires** — a joiner joins a section's *fields*, and that section has exactly
+  one, so a stack renders exactly as the source wrote it. What a real tagging
+  tool writes for two filters is still unknown.
+
+### Changed
+
+- Section `order` values renumbered from the filter line down, to make room at
+  4. No visible effect — `OrderedSections` sorts by the number, and the relative
+  order is unchanged.
 
 ### Notes
 

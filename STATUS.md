@@ -1,6 +1,6 @@
 # contextexif — status
 
-**Stage:** v0.4.0, feature-complete for v1. Builds for host and `GOOS=windows` (with `-ldflags -H=windowsgui`); `go vet` clean on both; unit tests pass. The cross-platform parse/format core, the HKCU context-menu registration, and the Win32 editable window + clipboard are all implemented. Registration and the editable window are both verified working on Windows (2026-07-08); with no Go toolkit on the test box, it ships as a cross-compiled `.exe`.
+**Stage:** v0.5.0, feature-complete for v1. Builds for host and `GOOS=windows` (with `-ldflags -H=windowsgui`); `go vet` clean on both; unit tests pass. The cross-platform parse/format core, the HKCU context-menu registration, and the Win32 editable window + clipboard are all implemented. Registration and the editable window are both verified working on Windows (2026-07-08); with no Go toolkit on the test box, it ships as a cross-compiled `.exe`.
 
 ## Real (implemented + tested)
 
@@ -37,7 +37,7 @@ Each fixture asserts the specific contract it was chosen for *and* diffs the who
 
 Tests use `contextexif.Default()`, never `Load()` — otherwise a developer's own `~/.config/contextexif/config.toml` would decide whether the suite passes.
 
-Still uncovered (tracked in `docs/ROADMAP.md`): what a real tagging tool writes for *two* filters (the hand-authored `Filter: Yellow K2 + ND8` renders, but ExifNotes' own separator is unknown), and a file with no Make/Model but an ImageDescription — which is layer 4, parked. The long exposure and the 🌐 line were covered on 2026-08-27 by `gps-long-exposure.jpg`; `Developed by`, a textual `Location` and the roll-CLI vocabulary by the two hand-authored Comments-block fixtures the same day, since no camera writes any of them.
+Still uncovered (tracked in `docs/ROADMAP.md`): what a real tagging tool writes for *two* filters (Neven checks ExifNotes 2026-08-28) (the hand-authored `Filter: Yellow K2 + ND8` renders, but ExifNotes' own separator is unknown), and a file with no Make/Model but an ImageDescription — which is layer 4, parked. The long exposure and the 🌐 line were covered on 2026-08-27 by `gps-long-exposure.jpg`; `Developed by`, a textual `Location` and the roll-CLI vocabulary by the two hand-authored Comments-block fixtures the same day, since no camera writes any of them.
 
 ## Done — the `.exe` is testable on Linux (`wine-check.sh`)
 

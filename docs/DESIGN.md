@@ -86,6 +86,7 @@ Default section set, in order:
 | Camera | 📷 | `Camera` | — | `Pentax MX` |
 | Lens | 🔭 | `Lens` | — | `smc Pentax-M 20mm F4` |
 | Film | 🎞️ | `Film` | — | `Kodak T-Max P3200` |
+| Push / Pull | ↕️ | `Push/Pull` | — | `+2` |
 | Filter | 🔴 | `Filter` | ` + ` | `IR820nm + ND8` |
 | Lab / Developer | 🧪 | `Developed by`, `Developer`, `Temperature`, `Time` | ` · ` | `Rodinal 1+50 · 22°C` |
 | Scanner | 🔬 | `Scanner`, `Scanner software` | ` + ` | `Plustek OpticFilm 8100` or `Canon CanoScan 8800F + VueScan` |
@@ -96,6 +97,8 @@ Default section set, in order:
 Camera and Lens are separate lines (not joined) — confirmed by the newer examples, superseding the very first two mockups which joined them.
 
 ### Notes on specific sections
+
+**Push/Pull has its own line (0.5.0).** `Push/Pull: +2` renders `↕️: +2`, placed straight after the film line — a push is a decision about the film's speed, and it reads at a glance there. Deliberately *not* a field on the 🧪 lab line, and not an `@EI`-style suffix on the film line (the deferred v2 idea below). The arrow is a placeholder like the exposure line's 🎬; 🔼, 📈 and ⏫ all read fine and swapping it is a one-line config change. Adding the section also meant adding the key to `canonicalFields` in `internal/meta/exifnotes.go` — a `[[section]]` asking for a field renders nothing while `normalizeComments` still drops it, which is exactly what had been happening.
 
 **Film line — no `@EI` in v1.** Real examples show EI/ISO already carried on the Exposure line; doubling it onto the Film line isn't common usage. Deferred to v2. The editable window covers the rare case where you want it duplicated.
 

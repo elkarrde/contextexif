@@ -239,11 +239,10 @@ func TestFixtures(t *testing.T) {
 				"🧪: Fotoklub Zagreb · Ilfotec DD-X 1+4 · 20°C · 11 min", // `Developed by` first
 				"🌐: Verona, Italy", // a place name, not coordinates
 				"🔬: Plustek OpticFilm 8100 + VueScan x64 9.5.60",
+				"↕️: +2", // the push/pull line
 			},
 			absent: []string{
-				// Push/Pull is in the standard's vocabulary but no section
-				// renders it, so it must not leak into the block either.
-				"Push/Pull", "+2",
+				"Push/Pull:", // the key is a label; only its value renders
 			},
 		},
 		{

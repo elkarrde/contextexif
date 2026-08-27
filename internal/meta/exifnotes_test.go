@@ -98,6 +98,24 @@ func TestRollCliPassthrough(t *testing.T) {
 	}
 }
 
+// TestPushPullPassesThrough guards the pairing a config section alone cannot
+// provide: a [[section]] asking for a field renders nothing unless that key is
+// also in canonicalFields, which is what kept Push/Pull off the block before
+// 0.5.0. The keys with no section of their own stay dropped.
+func TestPushPullPassesThrough(t *testing.T) {
+	got := normalizeComments(map[string]string{
+		"Push/Pull":   "+2",
+		"Film":        "Ilford HP5 Plus",
+		"Orientation": "Portrait", // in the standard's vocabulary, no section
+	})
+	if got["Push/Pull"] != "+2" {
+		t.Errorf("Push/Pull = %q, want %q", got["Push/Pull"], "+2")
+	}
+	if _, ok := got["Orientation"]; ok {
+		t.Errorf("Orientation passed through with no section to render it: %q", got["Orientation"])
+	}
+}
+
 // TestCombineMakeModel covers the Horizon 202 case, brand de-duplication,
 // two-word makers, and empty inputs.
 func TestCombineMakeModel(t *testing.T) {

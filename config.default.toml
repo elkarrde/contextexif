@@ -69,11 +69,30 @@ order    = 3
 # isn't common enough to default on. Editable window covers the rare case.
 
 [[section]]
+key      = "push_pull"
+emoji    = "↕️"
+fields   = ["Push/Pull"]
+order    = 4
+# Development push or pull, in stops, as recorded in the Comments block:
+# "Push/Pull: +2" renders "↕️: +2". Its own line rather than a field on the
+# 🧪 lab line, because a push is a decision about the film's speed and is worth
+# reading at a glance — and rather than an "@EI"-style suffix on the film line,
+# which is the deferred v2 idea next door. The arrow is a placeholder: 🔼 (push
+# only), 📈 and ⏫ all read fine here, and swapping it is a one-line change.
+# Note that a tagger writing "Push/Pull: 0" for an unpushed roll would render
+# "↕️: 0" — leave the key out instead. If a tool starts writing a literal zero,
+# that is a reader-side fix (treat it as absent), not a config one.
+#
+# A [[section]] is only half of adding a line: the key must also be in
+# canonicalFields in internal/meta/exifnotes.go, or normalizeComments drops it
+# before the renderer ever sees it.
+
+[[section]]
 key      = "filter"
 emoji    = "🔴"
 fields   = ["Filter"]
 joiner   = " + "
-order    = 4
+order    = 5
 # "Filter" holds one or more filter names/types, joined with " + " when
 # stacked (e.g. "IR820nm + ND8"). Emoji is a placeholder per-shoot default —
 # auto-detecting color from filter type (ND→⚫, CPL→⚪, colored→🔴/🟡/🟢/🔵,
@@ -85,20 +104,20 @@ key      = "lab"
 emoji    = "🧪"
 fields   = ["Developed by", "Developer", "Temperature", "Time"]
 joiner   = " · "
-order    = 5
+order    = 6
 
 [[section]]
 key      = "scanner"
 emoji    = "🔬"
 fields   = ["Scanner", "Scanner software"]
 joiner   = " + "
-order    = 6
+order    = 7
 
 [[section]]
 key      = "location"
 emoji    = "🌐"
 fields   = ["Location"]
-order    = 7
+order    = 8
 # Freetext place name (e.g. "Verona, Italy"), not GPS coordinates. New
 # Comments-block key — not in Metadata Standard.md yet.
 
@@ -110,7 +129,7 @@ emoji    = "🎬"
 # easy one-line swap in this config, noted here rather than picked for you.
 fields   = ["FocalLength", "Exposure", "Aperture", "EI"]
 joiner   = " · "
-order    = 8
+order    = 9
 label_prefix = { EI = "ISO " }
 # FocalLength: automatic from standard EXIF on digital bodies; on film,
 # comes from the Comments-block "FocalLength" key if hand-recorded (useful
@@ -158,7 +177,7 @@ key      = "attribution"
 emoji    = "©"
 fields   = ["Artist", "Copyright"]
 joiner   = " · "
-order    = 9
+order    = 10
 source   = "exif_standard"   # reads IFD0 tags directly, not the Comments block
 # Confirmed format: "© Artist · Copyright", not a full sentence — matches
 # the symbol style, not the "Copyright by ... Do not use without permission"

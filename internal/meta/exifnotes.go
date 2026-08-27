@@ -21,8 +21,13 @@ import "strings"
 
 // canonicalFields are the roll-CLI Metadata Standard keys the renderer consumes.
 // A value under any of these passes through normalizeComments verbatim.
+// A key absent from this list is dropped even if a [[section]] asks for it —
+// which is what kept "Push/Pull" off the block until 0.5.0 gave it a line.
+// Standard keys with no section to render them (Process, Frame, Roll,
+// Orientation, Notes) are deliberately still absent: adding one here without a
+// section changes nothing.
 var canonicalFields = []string{
-	"Camera", "Lens", "Film", "Filter",
+	"Camera", "Lens", "Film", "Filter", "Push/Pull",
 	"Developed by", "Developer", "Temperature", "Time",
 	"Scanner", "Scanner software", "Location",
 	"FocalLength", "Exposure", "Aperture", "EI",

@@ -170,7 +170,8 @@ naming the branch it covers:
    `Filter: Yellow K2 + ND8` renders correctly
    (`roll-standard-vocabulary.jpg`), but what remains unknown is what
    *ExifNotes* puts in `Filter(s) used` for two filters — a comma, a semicolon,
-   something else. Note the filter section's `joiner = " + "` never fires: a
+   something else — **Neven to check the app, 2026-08-28**. Note the filter
+   section's `joiner = " + "` never fires: a
    joiner joins a section's *fields*, and that section has exactly one. So a
    stack renders exactly as the source wrote it, and normalising it would be a
    reader change, not a config one. Open question, needs one real two-filter
@@ -189,11 +190,11 @@ naming the branch it covers:
 6. ~~**A roll-CLI-vocabulary Comments block**~~ **Done** (2026-08-27,
    hand-authored): `roll-standard-vocabulary.jpg` carries the standard keys
    verbatim — the designed primary source, exercised for the first time. It
-   also surfaced that **`Push/Pull` parses but renders nowhere**: the key is in
-   the standard's vocabulary and in `docs/DESIGN.md`, and no `[[section]]`
-   uses it. Either it gets a line (or a suffix on the film line, next to the
-   deferred `@EI` idea) or the vocabulary list should say it is read and
-   dropped.
+   also surfaced that `Push/Pull` was read and thrown away — **fixed in 0.5.0**,
+   which gave it a line (`↕️: +2`) and, the half a config section cannot
+   provide, a place in `canonicalFields`. The standard's other unrendered keys
+   (`Process`, `Frame`, `Roll`, `Orientation`, `Notes`) are still dropped on
+   purpose: no section asks for them.
 
 Also untested at fixture level, though needing no photograph:
 `enable_exif_fallback = false` and `show_author_copyright = false`.
