@@ -35,7 +35,7 @@ import (
 // versioning convention in CHANGELOG.md: the minor for anything visible (a
 // window-layout or behaviour change, a change in how metadata is parsed), the
 // patch for a batch of fixes or small tweaks.
-const version = "0.5.0"
+const version = "0.6.0"
 
 func main() {
 	args := os.Args[1:]
@@ -74,7 +74,29 @@ func run(path string) error {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
 
-	return ui.Present(filepath.Base(path), version, render.Block(cfg, fields))
+	return ui.Present(filepath.Base(path), version, render.Block(cfg, fields), openSettings)
+}
+
+// openSettings backs the window's Settings button: make sure a config.toml
+// exists at the override path, then hand it to the shell. Seeding writes the
+// *documented* default — the copy with the comments that explain every key —
+// because until there is a settings editor, reading that file is how settings
+// are changed, and a commented file that already exists beats a schema you have
+// to learn. It is deliberately the app's only write to that path today (see
+// contextexif.Save for the generated form a future editor will write).
+//
+// The error is written to be read by a person: on a machine with nothing
+// registered for .toml the shell cannot open it, and then the useful thing to
+// say is where the file is.
+func openSettings() error {
+	path, _, err := contextexif.Seed()
+	if err != nil {
+		return err
+	}
+	if err := ui.OpenInEditor(path); err != nil {
+		return fmt.Errorf("Settings file:\n%s\n\nIt could not be opened automatically (%v) — open it in a text editor.", path, err)
+	}
+	return nil
 }
 
 // runFlag handles the management verbs and returns a process exit code.

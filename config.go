@@ -69,16 +69,16 @@ type Section struct {
 	Emoji  string   `toml:"emoji"`
 	Fields []string `toml:"fields"`
 	Order  int      `toml:"order"`
-	Joiner string   `toml:"joiner"`
+	Joiner string   `toml:"joiner,omitempty"`
 
 	// LabelPrefix maps a field name to text prepended to its value (e.g.
 	// EI = "ISO " renders the EI value as "ISO 1600").
-	LabelPrefix map[string]string `toml:"label_prefix"`
+	LabelPrefix map[string]string `toml:"label_prefix,omitempty"`
 
 	// Source selects where the fields are read. "" (default) means the
 	// Comments block with EXIF fallback; "exif_standard" reads IFD0 tags
 	// directly (used by the attribution section).
-	Source string `toml:"source"`
+	Source string `toml:"source,omitempty"`
 }
 
 // SourceExifStandard is the Section.Source value that reads standard IFD0 tags

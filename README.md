@@ -51,7 +51,7 @@ contextexif.exe -uninstall
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 `contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.5.0.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.6.0.exe`.
 
 ## Metadata sources
 
@@ -82,8 +82,11 @@ Sections, emoji, field order, and joiners are all config-driven, not hardcoded.
 The canonical configuration is `config.default.toml`, embedded into the binary,
 so the app works standalone with zero setup.
 
-To customise, copy that file to `%APPDATA%\contextexif\config.toml` and edit it
-— the app checks that path first and falls back to the embedded default. No
+The **Settings** button in the window creates that file for you: it writes the
+documented default — comments and all — to `%APPDATA%\contextexif\config.toml`
+and opens it in whatever your machine associates with `.toml`. An existing
+config is never overwritten, and if nothing is registered for the file type the
+app tells you where it put it. Edit, save, and the next run picks it up; no
 rebuild needed to change emoji, field lists, or separators.
 
 The `🌐` line falls back to the JPEG's GPS coordinates when no place name was
@@ -137,7 +140,7 @@ by `wine-check.sh`, which runs the real cross-compiled `.exe` under Wine:
 ```
 
 It builds the `.exe`, opens the window, drives it with `xdotool`, reads the
-clipboard back with `xclip`, and inspects the prefix's `user.reg` — 23 checks in
+clipboard back with `xclip`, and inspects the prefix's `user.reg` — 25 checks in
 all. The copied block is diffed against the **host** build's output, so the two
 builds of the shared parse/format core cannot drift apart unnoticed.
 

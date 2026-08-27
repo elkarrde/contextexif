@@ -38,19 +38,23 @@ var (
 	hInstance     windows.Handle
 	mainHwnd      windows.HWND
 	copyHwnd      windows.HWND
+	settingsHwnd  windows.HWND
 	verHwnd       windows.HWND
 	guiFont       uintptr
-	windowBrush   uintptr  // COLOR_WINDOW brush, answered to WM_CTLCOLORSTATIC
-	rows          []row    // one per rendered line, in render order
-	initialLines  []string // line text, set before window creation
-	titleTextPtr  *uint16  // "<file> · ContextEXIF" caption, set before window creation
-	footerTextPtr *uint16  // "ContextEXIF <version>" label, set before window creation
+	windowBrush   uintptr      // COLOR_WINDOW brush, answered to WM_CTLCOLORSTATIC
+	rows          []row        // one per rendered line, in render order
+	onSettings    func() error // opens the settings file; nil hides the button
+	initialLines  []string     // line text, set before window creation
+	titleTextPtr  *uint16      // "<file> · ContextEXIF" caption, set before window creation
+	footerTextPtr *uint16      // "ContextEXIF <version>" label, set before window creation
 
 	classNamePtr  = mustUTF16Ptr("contextexifWindow")
 	editClassPtr  = mustUTF16Ptr("EDIT")
 	buttonClass   = mustUTF16Ptr("BUTTON")
 	staticClass   = mustUTF16Ptr("STATIC")
 	copyLabelPtr  = mustUTF16Ptr("Copy")
+	settingsLabel = mustUTF16Ptr("Settings")
+	verbOpenPtr   = mustUTF16Ptr("open")
 	emptyTextPtr  = mustUTF16Ptr("")
 	wndProcCallbk = windows.NewCallback(wndProc)
 )
@@ -65,10 +69,11 @@ type row struct {
 // the version label, and the MessageBox captions.
 const appName = "ContextEXIF"
 
-// Window geometry. The rows stack from the top; the version label and the Copy
-// button share the bottom bar. layoutChildren is the single owner of these, so
+// Window geometry. The rows stack from the top; the version label and the two
+// buttons share the bottom bar. layoutChildren is the single owner of these, so
 // the Copy button's centre is always (W-margin-btnW/2, H-margin-btnH/2) in
-// client coordinates — wine-check.sh derives its click from that.
+// client coordinates and Settings sits one button-width plus btnGap to its left
+// — wine-check.sh derives both clicks from that.
 const (
 	margin   = 8  // window edge padding, also the gap above the bottom bar
 	rowH     = 24 // height of one checkbox+edit row
@@ -77,20 +82,26 @@ const (
 	checkGap = 4  // space between the checkbox and its edit
 	btnW     = 90
 	btnH     = 28
+	btnGap   = 8   // between the two bottom-bar buttons
 	verW     = 260 // version label width in the bottom bar
 	winW     = 560 // default (and minimum) window width
 )
 
 // Present shows the editable window, one row per line of text, and copies text
 // to the clipboard on open. fileName titles the window ("<file> · ContextEXIF")
-// and version labels the footer. It returns after the window is closed (Esc or
-// the close box); an error means the window could not be created, in which case
-// the caller surfaces it via ShowError.
-func Present(fileName, version, text string) error {
+// and version labels the footer. settings, when non-nil, backs a "Settings"
+// button in the bottom bar: the caller decides what settings *are* (this
+// package knows nothing about the config), and an error it returns is shown to
+// the user, since a settings action that quietly does nothing is worse than one
+// that explains itself. It returns after the window is closed (Esc or the close
+// box); an error means the window could not be created, in which case the
+// caller surfaces it via ShowError.
+func Present(fileName, version, text string, settings func() error) error {
 	runtime.LockOSThread() // Win32 UI is thread-affine: keep the loop on one thread.
 	defer runtime.UnlockOSThread()
 
 	initialLines = splitLines(text)
+	onSettings = settings
 	titleTextPtr = mustUTF16Ptr(fileName + " · " + appName)
 	footerTextPtr = mustUTF16Ptr(appName + " " + version)
 
@@ -228,6 +239,8 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		switch id := loWord(wParam); {
 		case id == idCopy:
 			_ = clipboardSetText(outputText())
+		case id == idSettings:
+			openSettings()
 		case isRowCheckID(id):
 			// A toggle changes what the block *is*, so the clipboard follows
 			// it immediately — see the package-level note above.
@@ -263,6 +276,20 @@ func onCreate(hwnd windows.HWND) {
 	)
 	copyHwnd = windows.HWND(btn)
 	procSendMessageW.Call(btn, wmSetFont, guiFont, 1)
+
+	// Settings, beside Copy — only when the caller supplied an action for it.
+	if onSettings != nil {
+		set, _, _ := procCreateWindowExW.Call(
+			0,
+			uintptr(unsafe.Pointer(buttonClass)),
+			uintptr(unsafe.Pointer(settingsLabel)),
+			wsChild|wsVisible|wsTabStop,
+			0, 0, 0, 0,
+			uintptr(hwnd), idSettings, uintptr(hInstance), 0,
+		)
+		settingsHwnd = windows.HWND(set)
+		procSendMessageW.Call(set, wmSetFont, guiFont, 1)
+	}
 
 	// Version label in the bottom-left, vertically centred (SS_CENTERIMAGE) so
 	// it lines up with the Copy button opposite it.
@@ -307,6 +334,19 @@ func createRow(hwnd windows.HWND, i int, line string) row {
 	return row{check: windows.HWND(check), edit: windows.HWND(edit)}
 }
 
+// openSettings runs the caller's settings action and reports a failure where
+// the user can see it. Under -H=windowsgui a dialog is the only channel there
+// is, and the caller's error text is written to be read by a person (it names
+// the file it could not open).
+func openSettings() {
+	if onSettings == nil {
+		return
+	}
+	if err := onSettings(); err != nil {
+		ShowError(err.Error())
+	}
+}
+
 // isRowCheckID reports whether a WM_COMMAND id belongs to a row checkbox.
 func isRowCheckID(id uint16) bool {
 	return id >= idCheckBase && int(id) < idCheckBase+len(rows)
@@ -332,6 +372,7 @@ func layoutChildren(hwnd windows.HWND) {
 	}
 	moveWindow(verHwnd, margin, h-margin-btnH, verW, btnH)
 	moveWindow(copyHwnd, w-margin-btnW, h-margin-btnH, btnW, btnH)
+	moveWindow(settingsHwnd, w-margin-2*btnW-btnGap, h-margin-btnH, btnW, btnH)
 }
 
 // clampMinSize answers WM_GETMINMAXINFO with the size that shows every row, so

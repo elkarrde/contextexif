@@ -292,6 +292,34 @@ dismiss() { # dismiss any modal dialog that is up
 	wait_window 12 && press_until Return 6
 }
 
+# dismiss_other closes a modal dialog that is up *alongside* the main window —
+# both are named ContextEXIF, so the one to press Return on is whichever id is
+# not the main window's. A MessageBox runs its own message loop, so until it
+# goes away the window behind it answers nothing.
+dismiss_other() { # dismiss_other <main window id>
+	local main="$1" id i
+	for ((i = 0; i < 12; i++)); do
+		id="$(xdotool search --name 'ContextEXIF' 2>/dev/null | grep -vx "$main" | head -1)"
+		[ -z "$id" ] && return 0
+		xdotool windowactivate --sync "$id" 2>/dev/null
+		xdotool key --clearmodifiers Return 2>/dev/null
+		sleep 0.5
+	done
+	return 1
+}
+
+# wait_file polls for a file to appear — the app writes the settings file from
+# inside the Wine process, so it lands some time after the click.
+wait_file() { # wait_file <path> <seconds>
+	local n=0
+	while [ "$n" -lt "$((${2:-10} * 4))" ]; do
+		[ -s "$1" ] && return 0
+		sleep 0.25
+		n=$((n + 1))
+	done
+	return 1
+}
+
 shoot() { # shoot <name> — best-effort screenshot, never fatal
 	command -v import >/dev/null || return 0
 	local id
@@ -424,6 +452,34 @@ if wait_window 20; then
 	else
 		bad "re-checked line did not return to the clipboard"
 	fi
+
+	# Settings seeds %APPDATA%\contextexif\config.toml with the *documented*
+	# default and hands it to the shell. layoutChildren puts the button one
+	# button-width plus btnGap left of Copy, so its centre is (W-151, H-22).
+	# Opening it is expected to fail in a bare prefix — nothing is registered
+	# for .toml — and the app then says where the file is in a MessageBox, which
+	# is a second window named ContextEXIF and has to be dismissed before the
+	# main window will answer Esc again.
+	# Glob only as far as Roaming: the app has not created its own directory
+	# yet, and a glob whose tail does not exist expands to itself.
+	ROAMING="$(printf '%s' "$WINEPREFIX"/drive_c/users/*/AppData/Roaming | head -1)"
+	CONFIG_DIR="$ROAMING/contextexif"
+	CONFIG="$CONFIG_DIR/config.toml"
+	rm -rf "$CONFIG_DIR"
+	xdotool mousemove --window "$ID" $((WIDTH - 151)) $((HEIGHT - 22))
+	sleep 0.5
+	xdotool click 1
+	if wait_file "$CONFIG" 15; then
+		ok "Settings seeds config.toml at %APPDATA%\\contextexif"
+	else
+		bad "Settings did not create $CONFIG"
+	fi
+	if grep -q '^# contextexif — default configuration' "$CONFIG" 2>/dev/null; then
+		ok "the seeded config is the commented default, not a generated file"
+	else
+		bad "the seeded config is not the documented default"
+	fi
+	dismiss_other "$ID"
 
 	if press_until Escape 6; then
 		ok "Esc closes the window"

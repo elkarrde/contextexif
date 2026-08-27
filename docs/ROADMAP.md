@@ -44,20 +44,19 @@ schema. That is a lot to ask of the person who just wants a different separator.
 
 Shape, roughly in order of cost:
 
-1. **A Settings button in the bottom bar**, beside Copy. Cheap; `layoutChildren`
-   already owns the geometry, and `wine-check.sh` derives its clicks from that,
-   so the button positions in the script move with it.
-2. **Seed the override file on first use.** Write the embedded default to
-   `OverridePath()` and open it in the user's editor (`ShellExecute` on the
-   `.toml`). Small, and it removes the worst of the friction — a commented file
-   that already exists beats a schema you have to learn. A plausible v1.5 on its
-   own.
+1. ~~**A Settings button in the bottom bar**, beside Copy.~~ **Done** (0.6.0).
+2. ~~**Seed the override file on first use.**~~ **Done** (0.6.0): the button
+   writes the documented default to `OverridePath()` and hands it to
+   `ShellExecuteW`; `save.go` also carries `Save`/`Encode`, the generated-file
+   half a future editor needs, with the `config.toml.bak` move already
+   implemented and tested. The config round-trips losslessly (`Save` then
+   `Load` compares equal), so what is left of this item is **step 3 alone**.
 3. **A real editor window.** The generally useful subset is per-section:
    on/off, emoji, joiner, order — plus the attribution settings and the
    booleans. A second Win32 window with a row per section, saving back to
    `config.toml` and re-rendering the block behind it.
 
-**Decided 2026-08-26 — the app does not round-trip TOML comments.** Preserving
+**Decided 2026-08-26, implemented 2026-08-27 in `save.go` — the app does not round-trip TOML comments.** Preserving
 the comments that document `config.toml` while writing it back is the expensive
 part of (3), and it buys little: the comments matter while you are learning the
 schema, not after you have edited it through a UI. So the file is
@@ -68,11 +67,14 @@ plain generated file, comments discarded, with no obligation to preserve
 formatting. The embedded default remains the documented copy for anyone who
 wants to read the schema.
 
-Open questions still worth settling before building: does saving re-render the
-open block in place, or does it apply next launch? Does the editor expose the
-field lists (the part most likely to produce an unrenderable config), or only
-the safe knobs? Size: small for 1–2, moderate for 3 now that round-tripping is
-off the table.
+Open questions still worth settling before building the editor window: does
+saving re-render the open block in place, or does it apply next launch? Does the
+editor expose the field lists (the part most likely to produce an unrenderable
+config), or only the safe knobs? Is it modal? And one the code will insist on:
+`runMessageLoop` calls `IsDialogMessage` against a hardcoded `mainHwnd` and
+`WM_DESTROY` posts `WM_QUIT` unconditionally — a second window means the loop
+must follow the active one, and closing settings must not quit the app. Size:
+moderate, now that round-tripping and the write path are both off the table.
 
 ## Done — attribution: a year, and two switches
 

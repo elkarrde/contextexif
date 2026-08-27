@@ -24,6 +24,44 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-08-27
+
+The first half of the settings work (`docs/ROADMAP.md` §"a Settings editor"):
+the write path, and the button that uses it. The editor window itself is still
+ahead — but it is now a UI problem with a tested file layer underneath.
+
+### Added
+
+- **A Settings button**, beside Copy in the bottom bar. It writes the
+  *documented* default — comments and all — to
+  `%APPDATA%\contextexif\config.toml` and hands the file to the shell, which
+  opens it in whatever is registered for `.toml`. Until now that file did not
+  exist until you created it by hand and knew the schema, which was most of the
+  friction in "settings live in config.toml". An existing config is never
+  replaced, and when nothing is registered for the file type the app says where
+  the file is rather than failing silently. `ui` holds no config knowledge:
+  `Present` takes a `func() error`, and `cmd` decides what settings mean.
+
+- **`save.go`: `Seed`, `Save`, `Encode`.** `Seed` is what the button uses.
+  `Save` writes the *generated* form a settings editor will need — comments
+  discarded, per the decision recorded on 2026-08-26 — and moves a hand-written
+  config to `config.toml.bak` the first time it replaces one, recognising its
+  own output by a marker line thereafter so backups never chain. Both write
+  atomically (temp file + rename), so an interrupted save cannot leave a
+  truncated config the app then refuses to start on. The property everything
+  rests on is tested directly: a saved config loads back equal to what was
+  saved.
+
+- Two `wine-check.sh` checks (25 now): clicking Settings seeds the file at the
+  prefix's `%APPDATA%`, and what lands there is the commented default rather
+  than a generated file.
+
+### Changed
+
+- `Joiner`, `Source` and `LabelPrefix` gained `,omitempty`, so a generated
+  config is not littered with `joiner = ""` on every section. No effect on
+  reading — an absent joiner already meant the default.
+
 ## [0.5.0] — 2026-08-27
 
 ### Added

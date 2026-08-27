@@ -28,6 +28,7 @@ var (
 	user32   = windows.NewLazySystemDLL("user32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
+	shell32  = windows.NewLazySystemDLL("shell32.dll")
 
 	procRegisterClassExW     = user32.NewProc("RegisterClassExW")
 	procCreateWindowExW      = user32.NewProc("CreateWindowExW")
@@ -64,8 +65,10 @@ var (
 	procRtlMoveMemory    = kernel32.NewProc("RtlMoveMemory")
 
 	procGetStockObject = gdi32.NewProc("GetStockObject")
-	procSetBkColor     = gdi32.NewProc("SetBkColor")
-	procSetTextColor   = gdi32.NewProc("SetTextColor")
+
+	procShellExecuteW = shell32.NewProc("ShellExecuteW")
+	procSetBkColor    = gdi32.NewProc("SetBkColor")
+	procSetTextColor  = gdi32.NewProc("SetTextColor")
 )
 
 // Win32 constants (only those used here).
@@ -106,7 +109,13 @@ const (
 	// leaves grey patches on a COLOR_WINDOW-white window.
 	wmCtlColorStatic = 0x0138
 
-	swShow          = 5
+	swShow       = 5
+	swShowNormal = 1
+
+	// ShellExecute reports success as a value *above* 32; anything at or below
+	// is an error code (SE_ERR_NOASSOC = 31 when nothing is registered to open
+	// the file type, which is the likely outcome for a .toml).
+	shellExecOK     = 32
 	vkEscape        = 0x1B
 	cfUnicodeText   = 13
 	gmemMoveable    = 0x0002
@@ -126,6 +135,7 @@ const (
 	// line's include checkbox, idEditBase+i its edit.
 	idCopy      = 1002
 	idVer       = 1003
+	idSettings  = 1004
 	idCheckBase = 2000
 	idEditBase  = 3000
 )
@@ -201,6 +211,29 @@ func messageBox(text, caption string, flags uint32) {
 	}
 	c := mustUTF16Ptr(caption)
 	_, _ = windows.MessageBox(0, t, c, flags)
+}
+
+// OpenInEditor hands a file to the shell, which opens it in whatever the user
+// has associated with the type — Notepad, VS Code, whatever is registered for
+// .toml. An error here is expected on a clean machine (nothing is associated
+// with .toml by default), so the caller is told rather than the failure being
+// swallowed: knowing where the file is beats not opening it.
+func OpenInEditor(path string) error {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	r, _, _ := procShellExecuteW.Call(
+		0,
+		uintptr(unsafe.Pointer(verbOpenPtr)),
+		uintptr(unsafe.Pointer(p)),
+		0, 0, swShowNormal,
+	)
+	if r <= shellExecOK {
+		return errors.New("ui: no application is associated with this file type")
+	}
+	runtime.KeepAlive(p)
+	return nil
 }
 
 // clipboardSetText places s on the clipboard as CF_UNICODETEXT. The text is
