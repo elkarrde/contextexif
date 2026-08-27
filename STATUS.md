@@ -37,7 +37,7 @@ Each fixture asserts the specific contract it was chosen for *and* diffs the who
 
 Tests use `contextexif.Default()`, never `Load()` — otherwise a developer's own `~/.config/contextexif/config.toml` would decide whether the suite passes.
 
-Still uncovered, waiting on photographs that do not exist in the current set (tracked in `docs/ROADMAP.md`): stacked filters (the `" + "` joiner), a lab-developed roll (`Developed by`, never populated), a hand-tagged textual `Location` (the 🌐 line renders from GPS now, but its text source never has), a file with no Make/Model but an ImageDescription, and a roll-CLI-vocabulary Comments block (impossible until roll CLI writes one). The long exposure and the 🌐 line were covered on 2026-08-27 by `gps-long-exposure.jpg`.
+Still uncovered (tracked in `docs/ROADMAP.md`): what a real tagging tool writes for *two* filters (the hand-authored `Filter: Yellow K2 + ND8` renders, but ExifNotes' own separator is unknown), and a file with no Make/Model but an ImageDescription — which is layer 4, parked. The long exposure and the 🌐 line were covered on 2026-08-27 by `gps-long-exposure.jpg`; `Developed by`, a textual `Location` and the roll-CLI vocabulary by the two hand-authored Comments-block fixtures the same day, since no camera writes any of them.
 
 ## Done — the `.exe` is testable on Linux (`wine-check.sh`)
 

@@ -139,40 +139,61 @@ here:
   `CLAUDE.md`, `README.md`, `docs/DESIGN.md` and `STATUS.md` all describe
   `ImageDescription` / `Xmp.dc.description` as a last-resort source used to
   avoid an empty camera line; no code reads either tag. Noticed 2026-08-27
-  while surveying the new photographs — and they are an argument for leaving it
-  unbuilt: the Sony writes `ImageDescription = "SONY DSC"` and the Dynax 7D
-  writes `"KONICA MINOLTA DIGITAL CAMERA"`, so the layer as specified would
-  surface a camera line saying nothing at all. Decide which way it goes — build
-  it with a junk filter, or strike it from the docs — rather than leaving the
-  documents describing a reader that does not exist.
+  while surveying the new photographs — and they are an argument against
+  building it as specified: the Sony writes `ImageDescription = "SONY DSC"` and
+  the Dynax 7D writes `"KONICA MINOLTA DIGITAL CAMERA"`, so the layer would
+  surface a camera line saying nothing at all. **Parked 2026-08-27** — resolve
+  it later, either by building it with a junk filter or by striking it from the
+  docs. Until then the four documents describe a reader that does not exist,
+  which is the debt.
 
 ### Test data still wanted
 
-Six paths through the reader have never seen a real file, because no photo in
-the library has the shape they need. Neven is collecting them; add each as a
-fixture in `testdata/make_fixtures.go` as it turns up, with an assertion naming
-the branch it covers. Roughly in order of value:
+**Decided 2026-08-27: the fields no camera writes get hand-authored test data
+rather than a wait for the right photograph.** A lab's name, a place name, a
+filter stack and the roll-CLI key vocabulary itself are written by a tagging
+tool, not by a camera — and roll CLI, the tool that will write the last of
+them, does not exist. `make_fixtures.go` grew a `setComments` field for that:
+the photograph underneath a fixture is still real, and so is every other tag on
+it, but its Comments block is written by hand. `roll-standard-vocabulary.jpg`
+and `comments-sparse.jpg` are the first two, and they close items 3, 4 and 6
+below along with the stacked-filter *rendering* of item 2.
+
+The list as it stands; add each remaining one as a fixture with an assertion
+naming the branch it covers:
 
 1. ~~**A long exposure, 1 second or slower.**~~ **Done** (2026-08-27):
    `gps-long-exposure.jpg`, a 6-second Sony A55V frame, plus the 1-second
    `two-word-maker.jpg` on the branch boundary. Both render in the seconds
    notation (`6"`, `1"`) the branch gained at the same time.
-2. **Stacked filters.** The filter section joins with `" + "`; only one
-   single-filter photo exists. An IR + ND frame, say.
-3. **A lab-developed roll** with `Developed by` recorded — the 🧪 line's first
-   field, never populated by any fixture (only Developer/Temperature/Time are).
-4. **A hand-tagged textual `Location`.** The 🌐 section renders from GPS since
-   0.3.0 (`gps-long-exposure.jpg`), but its *text* source — a place name like
-   "Verona, Italy", which is what the line is really for — still has no file.
-   ExifNotes does not write the key, so this needs hand-tagging, and the key is
-   one of the three not yet in the vault's Metadata Standard (above).
+2. **Stacked filters, as a real tagging tool writes them.** A hand-authored
+   `Filter: Yellow K2 + ND8` renders correctly
+   (`roll-standard-vocabulary.jpg`), but what remains unknown is what
+   *ExifNotes* puts in `Filter(s) used` for two filters — a comma, a semicolon,
+   something else. Note the filter section's `joiner = " + "` never fires: a
+   joiner joins a section's *fields*, and that section has exactly one. So a
+   stack renders exactly as the source wrote it, and normalising it would be a
+   reader change, not a config one. Open question, needs one real two-filter
+   photo to answer.
+3. ~~**A lab-developed roll** with `Developed by` recorded.~~ **Done**
+   (2026-08-27, hand-authored): the 🧪 line's first field renders in
+   `roll-standard-vocabulary.jpg`, and alone — no dangling joiner — in
+   `comments-sparse.jpg`.
+4. ~~**A hand-tagged textual `Location`.**~~ **Done** (2026-08-27,
+   hand-authored): "Verona, Italy" renders in both new fixtures, and beats the
+   GPS coordinates when a file has each. The key is still one of the three not
+   yet in the vault's Metadata Standard (above).
 5. **A file with no Make/Model but an ImageDescription** — the layer-3 last
    resort, which exists only to avoid an empty camera line and is entirely
    untested.
-6. **A roll-CLI-vocabulary Comments block** (`Camera:`, `Developed by:`,
-   `Push/Pull:` verbatim). The *designed primary* source, and impossible to
-   capture until roll CLI writes one; hand-writing a UserComment is the only
-   way to cover it sooner.
+6. ~~**A roll-CLI-vocabulary Comments block**~~ **Done** (2026-08-27,
+   hand-authored): `roll-standard-vocabulary.jpg` carries the standard keys
+   verbatim — the designed primary source, exercised for the first time. It
+   also surfaced that **`Push/Pull` parses but renders nowhere**: the key is in
+   the standard's vocabulary and in `docs/DESIGN.md`, and no `[[section]]`
+   uses it. Either it gets a line (or a suffix on the film line, next to the
+   deferred `@EI` idea) or the vocabulary list should say it is read and
+   dropped.
 
 Also untested at fixture level, though needing no photograph:
 `enable_exif_fallback = false` and `show_author_copyright = false`.

@@ -228,6 +228,41 @@ func TestFixtures(t *testing.T) {
 			absent: []string{"🔭", "PENTAX-FA", "28-70"},
 		},
 		{
+			// The roll CLI Metadata Standard vocabulary — the designed primary
+			// source, hand-authored because the tool that will write it does
+			// not exist yet. Four of these fields no camera records and no
+			// photograph in the library carries.
+			file: "roll-standard-vocabulary.jpg",
+			want: []string{
+				"📷: Pentax MX",       // the block's Camera beats EXIF Make/Model
+				"🔴: Yellow K2 + ND8", // a stacked filter
+				"🧪: Fotoklub Zagreb · Ilfotec DD-X 1+4 · 20°C · 11 min", // `Developed by` first
+				"🌐: Verona, Italy", // a place name, not coordinates
+				"🔬: Plustek OpticFilm 8100 + VueScan x64 9.5.60",
+			},
+			absent: []string{
+				// Push/Pull is in the standard's vocabulary but no section
+				// renders it, so it must not leak into the block either.
+				"Push/Pull", "+2",
+			},
+		},
+		{
+			// The missing-value rule against a hand-authored block: three keys
+			// in three different sections.
+			file: "comments-sparse.jpg",
+			want: []string{
+				"🎞️: Kodak Tri-X 400",
+				"🧪: Fotolab Zagreb", // the lab line's first field, alone
+				"🌐: Verona, Italy",
+			},
+			absent: []string{
+				"Fotolab Zagreb ·", // ... with no dangling joiner after it
+				"🔭",                // and no line for a section with nothing in it
+				"🔬",
+				"🔴",
+			},
+		},
+		{
 			// No EXIF segment at all: not an error, and not an empty block —
 			// the attribution defaults from the embedded config still render.
 			// No EXIF also means no DateTimeOriginal, so the © line carries no

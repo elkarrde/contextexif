@@ -24,6 +24,33 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+### Added
+
+- **Hand-authored Comments-block fixtures**, for the fields no camera writes.
+  A lab's name, a place name, a filter stack and the roll CLI key vocabulary
+  itself come from a tagging tool, not from a camera — and roll CLI, the tool
+  that will write the last of them, does not exist, so waiting for the right
+  photograph meant never testing them. `make_fixtures.go` grew a `setComments`
+  field: the photograph underneath is still real and so is every other tag on
+  it, but the Comments block is written by hand.
+  `roll-standard-vocabulary.jpg` carries the standard keys verbatim — the
+  *designed primary* source of the whole format, exercised for the first time —
+  and `comments-sparse.jpg` puts three keys in three sections so the 🧪 line
+  renders its first field alone with no dangling joiner. 19 fixtures now.
+
+- Two things the roll-CLI-vocabulary fixture surfaced, both recorded in
+  `docs/ROADMAP.md` rather than acted on: **`Push/Pull` parses but renders
+  nowhere** (it is in the standard's vocabulary and no `[[section]]` uses it),
+  and the **filter section's `joiner = " + "` never fires** — a joiner joins a
+  section's *fields*, and that section has exactly one, so a stack renders
+  exactly as the source wrote it.
+
+### Notes
+
+- **Layer 4 of the parse contract (`ImageDescription` as a last resort) is
+  parked**, not resolved: documented in four places, implemented nowhere, and
+  the real files argue against building it as written.
+
 ## [0.4.0] — 2026-08-27
 
 ### Added

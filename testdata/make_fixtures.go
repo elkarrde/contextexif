@@ -82,6 +82,15 @@ var fixtures = []struct {
 	// the one proving a numeric-ID maker still renders no lens.
 	keepMakerNote bool
 
+	// setComments replaces the Exif UserComment with a hand-authored Comments
+	// block. Some fields of the format are never written by a camera and only
+	// by a tagging tool — a lab's name, a place name, a filter stack, the
+	// roll-CLI key vocabulary itself, which no tool writes yet because roll CLI
+	// does not exist. Waiting for a photograph to carry them means never
+	// testing them, so those fixtures carry a block written by hand. The
+	// photograph underneath is still real, and so is every other tag on it.
+	setComments string
+
 	// local reads the source from the staging directory (-local) rather than
 	// the masterdata repo — for a photo that has not been filed there yet.
 	local bool
@@ -224,6 +233,47 @@ var fixtures = []struct {
 			"fails the day somebody adds one",
 	},
 	{
+		src:     "Scan-241229-0039 (M28) es.jpg",
+		dst:     "roll-standard-vocabulary.jpg",
+		dropXMP: true,
+		derived: true,
+		setComments: "Camera: Pentax MX\n" +
+			"Lens: smc Pentax-M 28mm F2.8\n" +
+			"Film: Ilford HP5 Plus\n" +
+			"Push/Pull: +2\n" +
+			"Filter: Yellow K2 + ND8\n" +
+			"Developed by: Fotoklub Zagreb\n" +
+			"Developer: Ilfotec DD-X 1+4\n" +
+			"Temperature: 20°C\n" +
+			"Time: 11 min\n" +
+			"Scanner: Plustek OpticFilm 8100\n" +
+			"Scanner software: VueScan x64 9.5.60\n" +
+			"Location: Verona, Italy\n" +
+			"Exposure: 1/60\n" +
+			"Aperture: ƒ/5.6\n" +
+			"EI: 1600\n",
+		why: "the roll CLI Metadata Standard vocabulary, written by hand " +
+			"because nothing writes it yet — roll CLI is the tool that will, " +
+			"and until it exists this is the only way the *designed primary* " +
+			"source is exercised at all. Carries the four fields no camera " +
+			"records and no photograph in the library has: `Developed by` " +
+			"(the 🧪 line's first field), a textual `Location`, a stacked " +
+			"`Filter`, and `Push/Pull`",
+	},
+	{
+		src:     "Scan-241229-0039 (M28) es.jpg",
+		dst:     "comments-sparse.jpg",
+		dropXMP: true,
+		derived: true,
+		setComments: "Film: Kodak Tri-X 400\n" +
+			"Developed by: Fotolab Zagreb\n" +
+			"Location: Verona, Italy\n",
+		why: "the missing-value rule against a hand-authored block: three " +
+			"keys spread across three sections, so the 🧪 line renders its " +
+			"first field alone with no dangling joiner and every unfilled " +
+			"section drops out",
+	},
+	{
 		src:             "Scan-241229-0039 (M28) es.jpg",
 		dst:             "xpcomment-only.jpg",
 		dropXMP:         true,
@@ -260,7 +310,7 @@ func main() {
 		if err != nil {
 			fatal("%s: %v (pass -src/-local if the photos are elsewhere)", f.src, err)
 		}
-		out, err := strip(in, f.dropXMP, f.dropUserComment, f.keepGPS, f.keepMakerNote)
+		out, err := strip(in, f.dropXMP, f.dropUserComment, f.keepGPS, f.keepMakerNote, f.setComments)
 		if err != nil {
 			fatal("%s: %v", f.src, err)
 		}
@@ -290,7 +340,7 @@ func main() {
 // strip returns a JPEG holding only the metadata the parse contract reads: the
 // XMP APP1 verbatim, a rebuilt EXIF APP1 without IFD1/GPS/MakerNote, and an 8x8
 // grey image in place of the photograph.
-func strip(in []byte, dropXMP, dropUserComment, keepGPS, keepMakerNote bool) ([]byte, error) {
+func strip(in []byte, dropXMP, dropUserComment, keepGPS, keepMakerNote bool, setComments string) ([]byte, error) {
 	segs, _, err := jpeg.Parse(bytes.NewReader(in))
 	if err != nil {
 		return nil, err
@@ -300,7 +350,7 @@ func strip(in []byte, dropXMP, dropUserComment, keepGPS, keepMakerNote bool) ([]
 	for _, s := range segs {
 		switch {
 		case jpeg.IsEXIF(s):
-			payload, err := rebuildEXIF(s.Data, dropUserComment, keepGPS, keepMakerNote)
+			payload, err := rebuildEXIF(s.Data, dropUserComment, keepGPS, keepMakerNote, setComments)
 			if err != nil {
 				return nil, fmt.Errorf("rebuild EXIF: %w", err)
 			}
@@ -339,7 +389,7 @@ func strip(in []byte, dropXMP, dropUserComment, keepGPS, keepMakerNote bool) ([]
 // moves the MakerNote blob, so the offsets inside it no longer point where they
 // did; the reader's blob-relative fallback is what keeps such a fixture
 // readable, and verify below is what proves it.
-func rebuildEXIF(payload []byte, dropUserComment, keepGPS, keepMakerNote bool) ([]byte, error) {
+func rebuildEXIF(payload []byte, dropUserComment, keepGPS, keepMakerNote bool, setComments string) ([]byte, error) {
 	d, err := exif.Parse(payload)
 	if err != nil {
 		return nil, err
@@ -352,6 +402,14 @@ func rebuildEXIF(payload []byte, dropUserComment, keepGPS, keepMakerNote bool) (
 	}
 	if dropUserComment {
 		d.Remove(exif.ExifIFD, tagUserComment)
+	}
+	if setComments != "" {
+		// UserComment carries an 8-byte character-code header before its text;
+		// "ASCII\0\0\0" is what a Latin-1 block uses, and what the reader
+		// decodes by default. The block itself is UTF-8 (°, ƒ), which is what
+		// every writer in practice puts there regardless of the header.
+		d.Set(exif.ExifIFD, tagUserComment,
+			append([]byte("ASCII\x00\x00\x00"), []byte(setComments)...))
 	}
 	out, err := d.Build()
 	if err != nil || !keepMakerNote {
