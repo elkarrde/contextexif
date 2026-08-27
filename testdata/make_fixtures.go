@@ -37,6 +37,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"flag"
 	"fmt"
 	"image"
@@ -75,6 +76,11 @@ var fixtures = []struct {
 	// for a fixture whose point is the 🌐 line: coordinates are the one piece
 	// of a photograph's metadata that says where its photographer stood.
 	keepGPS bool
+
+	// keepMakerNote retains the per-maker blob, which is otherwise dropped.
+	// Only for the fixtures that are about the lens name inside it — including
+	// the one proving a numeric-ID maker still renders no lens.
+	keepMakerNote bool
 
 	// local reads the source from the staging directory (-local) rather than
 	// the masterdata repo — for a photo that has not been filed there yet.
@@ -186,6 +192,38 @@ var fixtures = []struct {
 			"in XMP, and a two-word maker (\"Zenza Bronica\" + \"GS-1\")",
 	},
 	{
+		src:           "P1090618_L1_ZD12-60.JPG",
+		dst:           "lens-makernote-string.jpg",
+		local:         true,
+		keepMakerNote: true,
+		why: "a lens name written as plain text in MakerNote (Panasonic tag " +
+			"0x0051, \"OLYMPUS DIGITAL 12-60mm Lens\") — the only kind of " +
+			"MakerNote lens this reader takes",
+	},
+	{
+		src:           "IMG_6953.JPG",
+		dst:           "lens-makernote-canon.jpg",
+		keepMakerNote: true,
+		dropXMP:       true,
+		why: "the other maker that writes the lens as text (Canon tag 0x0095, " +
+			"\"EF50mm f/1.4 USM\"), and a second MakerNote layout: Canon's " +
+			"IFD starts at byte 0 where Panasonic's follows a 12-byte header. " +
+			"XMP is removed on purpose and the fixture is NOT derived: aux:Lens " +
+			"carries the same lens name, so with XMP gone the MakerNote must " +
+			"reproduce it exactly — an identical block is the assertion here, " +
+			"and a missing 🔭 line is how this fixture fails",
+	},
+	{
+		src:           "K20D6118_FA28-70_F4.JPG",
+		dst:           "lens-makernote-numeric.jpg",
+		local:         true,
+		keepMakerNote: true,
+		why: "the deliberate blank: a Pentax MakerNote naming its lens by " +
+			"numeric ID only (0x003F). The reader has no lookup table and " +
+			"must render no lens line at all rather than guess — this fixture " +
+			"fails the day somebody adds one",
+	},
+	{
 		src:             "Scan-241229-0039 (M28) es.jpg",
 		dst:             "xpcomment-only.jpg",
 		dropXMP:         true,
@@ -222,7 +260,7 @@ func main() {
 		if err != nil {
 			fatal("%s: %v (pass -src/-local if the photos are elsewhere)", f.src, err)
 		}
-		out, err := strip(in, f.dropXMP, f.dropUserComment, f.keepGPS)
+		out, err := strip(in, f.dropXMP, f.dropUserComment, f.keepGPS, f.keepMakerNote)
 		if err != nil {
 			fatal("%s: %v", f.src, err)
 		}
@@ -252,7 +290,7 @@ func main() {
 // strip returns a JPEG holding only the metadata the parse contract reads: the
 // XMP APP1 verbatim, a rebuilt EXIF APP1 without IFD1/GPS/MakerNote, and an 8x8
 // grey image in place of the photograph.
-func strip(in []byte, dropXMP, dropUserComment, keepGPS bool) ([]byte, error) {
+func strip(in []byte, dropXMP, dropUserComment, keepGPS, keepMakerNote bool) ([]byte, error) {
 	segs, _, err := jpeg.Parse(bytes.NewReader(in))
 	if err != nil {
 		return nil, err
@@ -262,7 +300,7 @@ func strip(in []byte, dropXMP, dropUserComment, keepGPS bool) ([]byte, error) {
 	for _, s := range segs {
 		switch {
 		case jpeg.IsEXIF(s):
-			payload, err := rebuildEXIF(s.Data, dropUserComment, keepGPS)
+			payload, err := rebuildEXIF(s.Data, dropUserComment, keepGPS, keepMakerNote)
 			if err != nil {
 				return nil, fmt.Errorf("rebuild EXIF: %w", err)
 			}
@@ -296,8 +334,12 @@ func strip(in []byte, dropXMP, dropUserComment, keepGPS bool) ([]byte, error) {
 // rebuildEXIF parses an EXIF APP1 payload and writes it back out. The round
 // trip is what removes IFD1: exif.Data models IFD0, the Exif sub-IFD and the
 // GPS sub-IFD only, so the thumbnail is gone by construction. MakerNote is
-// dropped explicitly, and so is GPS unless the fixture is about the 🌐 line.
-func rebuildEXIF(payload []byte, dropUserComment, keepGPS bool) ([]byte, error) {
+// dropped explicitly — unless the fixture is about the lens name inside it —
+// and so is GPS unless the fixture is about the 🌐 line. Note that rebuilding
+// moves the MakerNote blob, so the offsets inside it no longer point where they
+// did; the reader's blob-relative fallback is what keeps such a fixture
+// readable, and verify below is what proves it.
+func rebuildEXIF(payload []byte, dropUserComment, keepGPS, keepMakerNote bool) ([]byte, error) {
 	d, err := exif.Parse(payload)
 	if err != nil {
 		return nil, err
@@ -305,17 +347,99 @@ func rebuildEXIF(payload []byte, dropUserComment, keepGPS bool) ([]byte, error) 
 	if !keepGPS {
 		d.RemoveIFD(exif.GPSIFD)
 	}
-	d.Remove(exif.ExifIFD, tagMakerNote)
+	if !keepMakerNote {
+		d.Remove(exif.ExifIFD, tagMakerNote)
+	}
 	if dropUserComment {
 		d.Remove(exif.ExifIFD, tagUserComment)
 	}
+	out, err := d.Build()
+	if err != nil || !keepMakerNote {
+		return out, err
+	}
+	return repairMakerNote(payload, out, d)
+}
+
+// repairMakerNote fixes up a relocated MakerNote. A MakerNote is an IFD like
+// any other: its values live at offsets counted from the start of the TIFF
+// block, and rebuilding the EXIF moves the blob without touching the numbers
+// inside it, so every one of those offsets then points at the wrong bytes. The
+// Canon fixture is where this showed up — the lens name vanished from a fixture
+// generated out of a photo that has one, which is exactly the mismatch verify
+// exists to catch.
+//
+// The repair is a second pass: find where Build put the blob, shift every
+// top-level value offset by that delta, and rebuild once more (the blob is the
+// same size, so it lands in the same place). Offsets inside a maker's *nested*
+// sub-directories are not followed — this reader only reads top-level string
+// tags, so those are left as they are, and a fixture's MakerNote is only
+// promised to be correct for what contextexif itself reads.
+func repairMakerNote(original, rebuilt []byte, d *exif.Data) ([]byte, error) {
+	blob, found := d.Find(exif.ExifIFD, tagMakerNote)
+	if !found {
+		return rebuilt, nil
+	}
+	was := bytes.Index(original[6:], blob.Value)
+	now := bytes.Index(rebuilt[6:], blob.Value)
+	if was < 0 || now < 0 || was == now {
+		return rebuilt, nil // not found, or it happened to land where it was
+	}
+
+	patched := make([]byte, len(blob.Value))
+	copy(patched, blob.Value)
+	shiftOffsets(patched, int64(now-was), len(rebuilt)-6, d.ByteOrder)
+
+	d.Set(exif.ExifIFD, tagMakerNote, patched)
 	return d.Build()
+}
+
+// shiftOffsets walks a MakerNote's top-level IFD and adds delta to the value
+// offset of every entry too large to sit inline. An entry whose shifted offset
+// would fall outside the new TIFF block is left alone rather than pointed
+// somewhere arbitrary.
+func shiftOffsets(blob []byte, delta int64, tiffLen int, bo binary.ByteOrder) {
+	start := 0
+	if bytes.HasPrefix(blob, []byte("Panasonic\x00\x00\x00")) {
+		start = 12
+	}
+	if start+2 > len(blob) {
+		return
+	}
+	for i, n := 0, int(bo.Uint16(blob[start:])); i < n; i++ {
+		pos := start + 2 + i*12
+		if pos+12 > len(blob) {
+			return
+		}
+		e := blob[pos : pos+12]
+		size := int64(typeSize(bo.Uint16(e[2:]))) * int64(bo.Uint32(e[4:]))
+		if size <= 4 {
+			continue // the value is inline; there is no offset to shift
+		}
+		off := int64(bo.Uint32(e[8:])) + delta
+		if off < 0 || off+size > int64(tiffLen) {
+			continue
+		}
+		bo.PutUint32(e[8:], uint32(off))
+	}
+}
+
+// typeSize is the byte width of a TIFF field type (the subset that appears in
+// a MakerNote; anything unknown is treated as 1 byte, which only ever makes an
+// entry look smaller and therefore inline).
+func typeSize(t uint16) uint32 {
+	sizes := [13]uint32{0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8}
+	if int(t) < len(sizes) {
+		return sizes[t]
+	}
+	return 1
 }
 
 // verify renders both the original photo and the stripped fixture. A faithful
 // fixture must render exactly as its source photo — otherwise it tests
-// something other than the file it claims to come from. A derived fixture (one
-// that had XMP or UserComment removed on purpose) must render *differently*, and
+// something other than the file it claims to come from, and that holds even
+// when a segment was dropped: lens-makernote-canon loses its XMP precisely to
+// prove the MakerNote reproduces what aux:Lens said. A derived fixture (one
+// whose removal is meant to change the output) must render *differently*, and
 // still render something: an identical block would mean the removal silently did
 // nothing, and an empty one that the fixture has no metadata left to test.
 func verify(original, fixture []byte, cfg contextexif.Config, derived bool) error {

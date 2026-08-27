@@ -24,6 +24,40 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-08-27
+
+### Added
+
+- **The lens name out of MakerNote — but only where the camera wrote a name.**
+  Panasonic (tag `0x0051`, "OLYMPUS DIGITAL 12-60mm Lens") and Canon (`0x0095`,
+  "EF50mm f/1.4 USM") store the lens as plain text, and those are now read when
+  nothing earlier in the parse contract supplied a lens. Pentax, Minolta/Sony
+  and Nikon store a numeric ID that means nothing without a per-maker lookup
+  table, and this reader deliberately has none: the tables are large, go stale
+  with every new lens, and on this library's own files they are wrong — a Cosina
+  19-35 decodes as "Sigma 30mm F1.4 DC HSM", a Sigma 50-200 as a 70-200. Those
+  cameras render no lens line, and identification is left to the iso3200.net
+  camera/lens database when it exists. Every value read is checked for being
+  printable text first, so a stale offset yields no line rather than rubbish.
+
+- **Three fixtures for it**, one per outcome: `lens-makernote-string.jpg`
+  (Panasonic), `lens-makernote-canon.jpg` (Canon — its XMP is removed on
+  purpose, so `aux:Lens` cannot be what supplies the name), and
+  `lens-makernote-numeric.jpg`, the deliberate blank: a Pentax MakerNote full of
+  lens data that must still render no 🔭 line. That last one fails the day
+  somebody adds a lookup table.
+
+### Fixed
+
+- **`make_fixtures.go` now relocates MakerNote offsets.** A MakerNote's values
+  live at offsets counted from the start of the TIFF block, and rebuilding the
+  EXIF moves the blob without touching those numbers — so the Canon fixture came
+  out with no lens name at all. The generator now finds where the blob landed,
+  shifts every top-level value offset by the delta, and rebuilds. Nested maker
+  sub-directories are not followed, so a fixture's MakerNote is only promised
+  correct for the top-level string tags contextexif itself reads. The mismatch
+  was caught by the generator's own verify step, which is what it is for.
+
 ## [0.3.0] — 2026-08-27
 
 Fourteen new photographs arrived — Sony A55V frames with GPS, a spread of Pentax

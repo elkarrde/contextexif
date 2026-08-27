@@ -101,6 +101,19 @@ shippable unit; two to three days in total.
 clipboard-tool degradation ladder. Parked because the Linux user base is small,
 not because it is hard.
 
+## Cross-repo — lens identification belongs elsewhere
+
+Cameras that write a numeric lens ID (Pentax, Minolta/Sony, Nikon) are read no
+further than the number, on purpose: turning it into a name needs a per-maker
+lookup table, the tables go stale with every lens released, and on this
+library's own files they are wrong — exiftool reads a Cosina 19-35 as a "Sigma
+30mm F1.4 DC HSM", Lightroom reads a Sigma 50-200 as a 70-200. **The
+iso3200.net system/camera/lens database is where that belongs** (decided
+2026-08-27); until it exists those photographs render no 🔭 line, which is the
+correct answer rather than a gap. Cameras that write the lens as *text*
+(Panasonic, Canon) are already read — see `internal/meta/makernote.go`, where
+adding another such maker is a two-line change.
+
 ## Cross-repo — the shared metadata format
 
 contextexif is the **reader** half of a format whose writer, the roll CLI, does

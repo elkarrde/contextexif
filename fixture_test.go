@@ -200,6 +200,34 @@ func TestFixtures(t *testing.T) {
 			absent: []string{"Microsoft ICE"}, // the XMP CreatorTool is not metadata
 		},
 		{
+			// A lens name written as text in MakerNote (Panasonic 0x0051).
+			file: "lens-makernote-string.jpg",
+			want: []string{
+				"📷: Panasonic DMC-L1",
+				"🔭: OLYMPUS DIGITAL 12-60mm Lens",
+			},
+		},
+		{
+			// The same, one maker and one MakerNote layout over (Canon 0x0095,
+			// an IFD with no header). Its XMP was removed, so aux:Lens cannot
+			// be what supplies this — the MakerNote is the only source left.
+			file: "lens-makernote-canon.jpg",
+			want: []string{
+				"📷: Canon EOS 5D Mark II",
+				"🔭: EF50mm f/1.4 USM",
+			},
+		},
+		{
+			// The deliberate blank. This Pentax MakerNote names its lens by
+			// numeric ID, which means nothing without a lookup table — and the
+			// tables misidentify third-party glass, so there is none here and
+			// the 🔭 line does not render. Identification belongs to the
+			// iso3200.net camera/lens database, not to this reader.
+			file:   "lens-makernote-numeric.jpg",
+			want:   []string{"📷: PENTAX K20D"},
+			absent: []string{"🔭", "PENTAX-FA", "28-70"},
+		},
+		{
 			// No EXIF segment at all: not an error, and not an empty block —
 			// the attribution defaults from the embedded config still render.
 			// No EXIF also means no DateTimeOriginal, so the © line carries no

@@ -51,7 +51,7 @@ contextexif.exe -uninstall
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 `contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.3.0.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.4.0.exe`.
 
 ## Metadata sources
 
@@ -66,7 +66,11 @@ Fields are filled in precedence order — first hit wins per field:
    accepted here.
 3. **Standard EXIF tags** — camera (`Make`+`Model`), lens (`LensModel`), and the
    exposure line (exposure time, aperture, EI, focal length), used only as a
-   fallback and only when `enable_exif_fallback` is set.
+   fallback and only when `enable_exif_fallback` is set. Where a camera wrote
+   the lens name as text in its MakerNote (Panasonic, Canon) that is read too;
+   makers that write a numeric lens ID instead are **not** decoded, because
+   doing so needs a lookup table and those tables misidentify third-party
+   lenses. No lens line is better than the wrong lens.
 4. **ImageDescription / dc:description** — last resort, display only.
 
 If every field in a section is empty, the whole line is dropped — no blank lines,

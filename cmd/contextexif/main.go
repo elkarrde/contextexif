@@ -35,7 +35,7 @@ import (
 // versioning convention in CHANGELOG.md: the minor for anything visible (a
 // window-layout or behaviour change, a change in how metadata is parsed), the
 // patch for a batch of fixes or small tweaks.
-const version = "0.3.0"
+const version = "0.4.0"
 
 func main() {
 	args := os.Args[1:]

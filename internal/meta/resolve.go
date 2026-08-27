@@ -20,11 +20,13 @@ import (
 // Standard EXIF fallback tags (layer 2 of the parse contract). IFD0 tags are
 // read via exif.ReadValue; Exif sub-IFD tags via exif.Data.Find.
 const (
-	tagMake      uint16 = 0x010F // IFD0 Make             -> Camera (brand prefix)
+	tagMake      uint16 = 0x010F // IFD0 Make             -> Camera (brand prefix), MakerNote dispatch
 	tagModel     uint16 = 0x0110 // IFD0 Model            -> Camera
 	tagArtist    uint16 = 0x013B // IFD0 Artist           -> Artist
 	tagCopyright uint16 = 0x8298 // IFD0 Copyright        -> Copyright
 	tagLensModel uint16 = 0xA434 // Exif sub-IFD LensModel -> Lens
+
+	tagMakerNote uint16 = 0x927C // Exif sub-IFD, per-maker blob -> Lens (makernote.go)
 
 	// The © line's year (attribution, independent of enable_exif_fallback).
 	tagDateTimeOriginal uint16 = 0x9003 // Exif sub-IFD, "YYYY:MM:DD HH:MM:SS"
@@ -212,6 +214,10 @@ func withYear(year, artist string) string {
 func resolveExifFallback(fields map[string]string, d *exif.Data, payload []byte) {
 	setIfEmpty(fields, "Camera", cameraName(payload))
 	setIfEmpty(fields, "Lens", asciiEntry(d, exif.ExifIFD, tagLensModel))
+	// Last: the makers that write the lens name as text in MakerNote. The
+	// standard LensModel tag wins where both exist (makernote.go explains why
+	// the numeric-ID makers are not read at all).
+	setIfEmpty(fields, "Lens", makerNoteLens(d, payload))
 
 	if num, den, ok := rationalOf(d, exif.ExifIFD, tagExposureTime); ok {
 		setIfEmpty(fields, "Exposure", formatShutter(num, den))
