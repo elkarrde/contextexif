@@ -216,7 +216,9 @@ days that nobody has asked for yet, which is why it stays parked.
   dependency-free single binary the project is built around; pure-Go X11 means
   hand-drawing checkboxes and implementing text editing. The CLI is not a
   compromise here, it is the better fit for the platform.
-- **macOS.** A Quick Action / Service or a Finder Sync extension, both of which
-  need a real `.app` bundle rather than a bare binary. `platformNote` in
-  `register_other.go` keeps the one-line summary for anyone who runs `--install`
-  there.
+- **macOS** — not *here*, at least: it has its own plan in `docs/MACOS.md`
+  (2026-08-27), which corrects the claim this line used to make. A Quick Action
+  is a `.workflow` bundle, not an `.app`, so the self-registering installer
+  ports; and a real pasteboard means `pbcopy` needs none of the
+  selection-ownership machinery above. `platformNote` in `register_other.go`
+  keeps the one-line summary for anyone who runs `--install` there.

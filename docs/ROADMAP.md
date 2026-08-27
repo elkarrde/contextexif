@@ -132,6 +132,32 @@ shippable unit; two to three days in total.
 clipboard-tool degradation ladder. Parked because the Linux user base is small,
 not because it is hard.
 
+## macOS delivery — a Quick Action, and a test machine that is elsewhere
+
+**Moved out of "Not doing" on 2026-08-27, on a corrected fact.** This roadmap,
+`docs/LINUX.md` and `platformNote` all said a Finder context-menu entry needs an
+`.app` bundle. It does not: a Quick Action is a **`.workflow` bundle** — two
+plists in a directory under `~/Library/Services/` — so the per-user, no-admin,
+no-installer model this project is built on ports directly, with
+`register_darwin.go` writing a directory where `register_windows.go` writes
+registry keys. The parse/format core already cross-compiles to darwin from the
+Linux box with no source changes (verified on the 0.7.0 tree).
+
+Two things it costs, and one thing it is blocked on: the Win32 window cannot
+come (Cocoa means cgo), so the product is copy-and-notify via `pbcopy` —
+easier than the Linux equivalent, since a real pasteboard needs no `xclip`
+ownership trick — with AppleScript dialogs as the middle option if the per-line
+choice matters. Gatekeeper is the real distribution cost the day a stranger
+downloads it. And there is **no Mac to test on and no `wine-check.sh`
+equivalent to substitute for one**, which is what keeps it parked: unlike the
+Windows half, every line would be written blind.
+
+**Full write-up: `docs/MACOS.md`** — including the `document.wflow` template
+that has to be built in Automator once, the Services-cache trap, and the
+staging. Size: two days with a Mac in hand, plus the signing decision.
+Candidate hardware noted there (an Intel MacBook Air in Em's possession),
+parked for the future rather than pursued.
+
 ## Cross-repo — lens identification belongs elsewhere
 
 Cameras that write a numeric lens ID (Pentax, Minolta/Sony, Nikon) are read no
@@ -238,10 +264,10 @@ Also untested at fixture level, though needing no photograph:
 
 - **A native Linux window** — see the Linux section above. The CLI is the better
   fit for the platform, not a compromise.
-- **macOS.** A Quick Action / Service or a Finder Sync extension, both of which
-  need a real `.app` bundle rather than a bare binary. `platformNote` in
-  `internal/shellmenu/register_other.go` keeps a one-line summary for anyone who
-  runs `--install` there.
+- **A Finder Sync extension on macOS.** *That* one does need a real `.app`
+  bundle, a containing app and signing, and it exists to badge files with sync
+  state — not what this tool does. The Quick Action is the right primitive; see
+  the macOS section above.
 - ~~**In-app settings UI.**~~ **Reversed 2026-08-26** — Neven asked for a
   Settings button and a built-in editor. Moved up to its own section above.
 - **Writing anything back to the image file.** Non-negotiable across every

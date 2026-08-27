@@ -24,6 +24,27 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The macOS line in `-install`'s platform note was wrong.** It said a Finder
+  Quick Action needs an `.app` bundle. It does not: a Quick Action is a
+  `.workflow` bundle — two plists in a directory under `~/Library/Services/` —
+  needing no app and no admin. The same claim was repeated in `docs/ROADMAP.md`
+  and `docs/LINUX.md`, and it is why macOS sat under "Not doing" rather than in
+  a plan of its own. Corrected in all three.
+
+### Added
+
+- **`docs/MACOS.md`** — the deferred macOS delivery plan, alongside
+  `docs/LINUX.md`: what already cross-compiles (all of it — verified
+  `GOOS=darwin` on this tree, no source changes), how the self-registering
+  installer ports to a Quick Action, the three options for what replaces the
+  Win32 window, Gatekeeper as the real distribution cost, and the one thing it
+  is blocked on — no Mac to test on, and no `wine-check.sh` equivalent to stand
+  in for one. macOS moves out of `docs/ROADMAP.md` §"Not doing" into a section
+  of its own; a Finder Sync extension stays not-doing, since *that* really does
+  need an `.app`.
+
 ## [0.7.0] — 2026-08-27
 
 Everything in this release came out of using 0.6.0 on Windows for a day. It is

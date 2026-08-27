@@ -17,9 +17,8 @@ Equivalents to add by hand (all scope to image/jpeg and run "contextexif <file>"
   - KDE (Dolphin): a .desktop ServiceMenu in ~/.local/share/kio/servicemenus/
   - XFCE (Thunar): a Custom Action (~/.config/Thunar/uca.xml), MIME image/jpeg
   - GNOME (Nautilus)/Nemo: an executable script in the file manager's scripts dir
-  - macOS: a Quick Action / Service (Automator) in ~/Library/Services, or a
-    Finder Sync extension, scoped to public.jpeg — both need an .app bundle,
-    not a bare binary.`
+  - macOS: a Quick Action (Automator) in ~/Library/Services, scoped to
+    public.jpeg — a .workflow bundle, which needs no .app and no admin`
 
 // Install is unsupported off Windows; callers print PlatformNote for guidance.
 func Install() error { return ErrUnsupported }
