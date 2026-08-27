@@ -13,6 +13,15 @@ formatted block, the section rules, and the parse contract are unchanged on
 Linux. What changes is how the file manager launches the binary, and what the
 user gets instead of a window.
 
+**The CLI will not be called `contextexif`** (noted 2026-08-27): there is no
+context menu in a shell invocation, and the name would be describing something
+that is not there. The same is true of the Android app in `docs/ANDROID.md`, so
+this is **one** family-naming decision rather than two separate renamings —
+taken with the iso3200.net naming, and keeping `contextexif` for the Windows
+integration where the name is literally true. Nothing below depends on the
+answer; the `.desktop` file's display name and the Thunar action's label are the
+only places it would land.
+
 ---
 
 ## What is already portable (no work)

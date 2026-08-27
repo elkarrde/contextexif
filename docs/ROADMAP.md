@@ -158,6 +158,41 @@ staging. Size: two days with a Mac in hand, plus the signing decision.
 Candidate hardware noted there (an Intel MacBook Air in Em's possession),
 parked for the future rather than pursued.
 
+## Android delivery — a share target, and the biggest item here
+
+**Raised 2026-08-27.** Share a photograph to the app from the gallery, get the
+block, paste it into the caption field of the post you are already writing —
+that is the shape, and the clipboard is the point (decided the same day, over
+the more idiomatic-looking alternative of sharing the text onward, which means
+leaving the post you are composing). Two more ways in: the launcher icon opens a
+**SAF file picker**, so the app never asks for library access at all, and an
+`ACTION_VIEW` filter puts it in "Open with" for a few lines of manifest. All
+three converge on one screen that is the desktop window — a row per line, a
+checkbox each, copy on open.
+
+The whole module already compiles for `GOOS=android` with no source changes, and
+`gomobile bind` keeps **one** parse contract by making the Go core an `.aar` the
+Kotlin app calls (a Kotlin reimplementation is rejected: that contract is what
+this project *is*, and AndroidX `ExifInterface` cannot do the XMP layering).
+`save.go`'s lossless round-trip means the settings screen can hand TOML back and
+forth through the Go side rather than inventing a second config format.
+
+What would bite: **`ACCESS_MEDIA_LOCATION`** (Android 10+ redacts GPS from media
+handed to an app without it, so the 🌐 line silently empties — and whether SAF is
+exempt has to be checked on a device), upstream apps that strip metadata before
+sharing (needs an explicit empty state, or this app gets the blame), and the
+configuration story, which is the settings-editor problem in another toolkit.
+
+Unlike macOS this is **not blocked on hardware** — SDK, NDK, Gradle and the
+emulator all run on the Linux box, and the committed fixtures are the right
+inputs to push at it. It is parked purely on size: a week to something worth
+installing, against two days for macOS.
+
+**Full write-up: `docs/ANDROID.md`** — including the three entry points, the
+`gomobile bind` boundary, F-Droid vs Play, and the naming problem: with the
+Linux CLI and Android both needing a non-"context" name, that is one family
+decision to take with the iso3200.net naming, not two separate renamings.
+
 ## Cross-repo — lens identification belongs elsewhere
 
 Cameras that write a numeric lens ID (Pentax, Minolta/Sony, Nikon) are read no

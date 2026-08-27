@@ -13,6 +13,7 @@ The design intent lives in the handoff docs under `docs/` — read them before c
 - `docs/LINUX.md` — the *deferred* Linux delivery plan: a CLI that copies via `xclip` (not a port of the Win32 window), plus what a Thunar/Xfce and other file-manager context-menu entry would take. Parked, not scheduled; read it before answering "could this run on Linux?" again.
 - `docs/examples.txt` — real-world reference output (Neven's actual usage), the informal variety the formatter standardizes.
 - `docs/MACOS.md` — the *deferred* macOS delivery plan: a Finder **Quick Action**, which is a `.workflow` bundle (two plists in `~/Library/Services/`) and needs **no `.app`** and no admin, so the self-registering `-install` model ports directly; the window does not (Cocoa means cgo), so the product is `pbcopy` + a notification, with AppleScript dialogs as the middle option. Parked on one thing: there is no Mac to test on and no `wine-check.sh` equivalent to stand in for one. Read it before answering "could this run on a Mac?" — it *corrects* the claim this repo made until 2026-08-27, that a Finder entry needs an `.app`.
+- `docs/ANDROID.md` — the *deferred* Android plan, and the largest deferred item in the repo: a **share target** (`ACTION_SEND` for `image/jpeg`) plus a launcher **SAF picker** and an "Open with" filter, all converging on one screen that mirrors the desktop window, with the **clipboard** as the point (paste into the caption of the post you are already writing). The module already compiles for `GOOS=android`; `gomobile bind` keeps one parse contract by making the core an `.aar` — a Kotlin reimplementation is rejected outright. Read it before answering "could this be an app?", and note the two traps that decide the design: `ACCESS_MEDIA_LOCATION` (Android 10+ redacts GPS, so the 🌐 line silently empties) and upstream apps that strip metadata before sharing.
 
 `config.default.toml` stays at the repo root (not under `docs/`) because it is a live embedded source file, not just documentation: `embed.go` pulls it in via `go:embed`, which cannot reach a parent or sibling directory. It is the concrete section configuration — the exact keys, emoji, field lists, joiners, and `source`/`label_prefix`/`order` attributes here *are* the rendering behavior — decoded by `config.go` in the root package.
 
@@ -73,7 +74,7 @@ Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel`
 
 ```
 docs/                        handoff docs: DESIGN.md (spec + rationale), ROADMAP.md (all deferred work),
-                             LINUX.md + MACOS.md (deferred per-platform delivery plans),
+                             LINUX.md + MACOS.md + ANDROID.md (deferred per-platform plans),
                              examples.txt (reference output)
 config.default.toml          canonical config, embedded via embed.go — must stay at root for go:embed
 config.go                    root pkg: Config/Section model + Load (override → OverridePath → embedded default)

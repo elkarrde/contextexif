@@ -35,6 +35,16 @@ after that version, so `README.md` names it too.
 
 ### Added
 
+- **`docs/ANDROID.md`** — the deferred Android plan: a share target plus a
+  launcher SAF picker and "Open with", all converging on the desktop window's
+  screen, with the clipboard as the point. Records what is already true (the
+  module compiles for `GOOS=android` unchanged), the `gomobile bind` boundary
+  that keeps one parse contract, the two traps that decide the design
+  (`ACCESS_MEDIA_LOCATION` redacting GPS, and upstream apps stripping metadata
+  before they share), and the naming problem it shares with the Linux CLI. It is
+  the largest deferred item in the repo, and the only one not blocked on
+  hardware.
+
 - **`docs/MACOS.md`** — the deferred macOS delivery plan, alongside
   `docs/LINUX.md`: what already cross-compiles (all of it — verified
   `GOOS=darwin` on this tree, no source changes), how the self-registering
