@@ -35,6 +35,16 @@
 show_author_copyright = true
 enable_exif_fallback = true
 
+# Fill the 🌐 location line from the JPEG's GPS coordinates, for the digital
+# frames that carry them. A place name from XMP or the Comments block always
+# wins — this only fills a line that would otherwise be empty, and there is no
+# reverse geocoding (that needs a network service; this app is one offline file).
+#   "coords" (default) — 45.7746°N, 15.9942°E
+#   "osm"              — an openstreetmap.org link to the spot
+#   "gmaps"            — a maps.google.com link
+#   "off"              — do not read GPS at all
+location_from_gps = "coords"
+
 [[section]]
 key      = "camera"
 emoji    = "📷"
@@ -114,6 +124,15 @@ label_prefix = { EI = "ISO " }
 # written back to the file.
 default_artist    = "Neven Falica <nfalica@gmail.com>"
 default_copyright = "All rights reserved. Do not use without permission."
+
+# Who "you" are — the person the two values above belong to. When a JPEG names
+# someone *else* as its Artist, none of the configured attribution is applied to
+# it and the file's own values stand alone: your "All rights reserved" has no
+# business on another photographer's frame, and that outranks override_exif
+# below. The comparison ignores case and any "<email>" trailer.
+# Leave empty to not ask the question at all: every field then falls back on its
+# own, which is what this did before 0.3.0.
+owner             = "Neven Falica"
 
 # Which side wins when both the file and this config have a value.
 #   false (default) — the JPEG's own Artist/Copyright tags win; the defaults

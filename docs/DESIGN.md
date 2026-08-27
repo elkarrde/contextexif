@@ -117,6 +117,12 @@ Camera and Lens are separate lines (not joined) — confirmed by the newer examp
 - **Where the year goes.** Folded into the *Artist* field, not added as a third joined field: `© 2016 Neven Falica <nfalica@gmail.com> · All rights reserved`, because a copyright line reads "© year holder" — not `© 2016 · Neven Falica · …`. With no artist but a year, the year stands alone ahead of the copyright.
 - **`year` defaults to `capture`** (confirmed 2026-08-26): reading `DateTimeOriginal` is the point of the change. This moved every fixture golden that has the tag — the © line now carries a year by default — which is what made 0.2.0 a minor bump. `none` restores the v1 line byte-for-byte.
 
+**Location, and GPS (0.3.0).** The 🌐 line is a place name — "Verona, Italy" — hand-recorded in the Comments block or XMP. When no one wrote one, it falls back to the JPEG's own GPS coordinates, in the form `location_from_gps` selects: `"coords"` (default) `45.7746°N, 15.9943°E`, `"osm"` / `"gmaps"` a map link, `"off"` no GPS at all. A text location always wins; half a fix (latitude with no longitude) renders nothing. **No reverse geocoding, now or later** — turning coordinates into a place name means a network service and somebody's gazetteer, and this app is one offline binary with no run-time dependencies.
+
+**Exposures of a second and longer (0.3.0)** carry the photographic seconds mark: `6"`, `1"`, `1.5"`. A bare `6` sitting between a focal length and an aperture reads as nothing; sub-second exposures keep the reciprocal form (`1/125`).
+
+**Whose photograph is it (0.3.0).** `owner` in `[attribution]` names the person the configured Artist/Copyright belong to. When a file names somebody else as its Artist, none of the configured attribution is applied to it — the file's own values stand alone, ahead of `override_exif`, because filling a stranger's photograph with your copyright notice is a false claim rather than a fallback. Comparison ignores case and any `<email>` trailer. Empty `owner` means the question is never asked, which is the pre-0.3.0 behaviour.
+
 ### Missing-value rule (applies to all sections)
 
 If **every** field in a section is empty/absent, the whole line is dropped — no blank lines, no "Lab: —" noise. This is exactly the Metadata Standard's own "omit empty fields" rule, applied consistently on the read side.

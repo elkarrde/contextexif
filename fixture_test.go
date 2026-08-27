@@ -152,6 +152,54 @@ func TestFixtures(t *testing.T) {
 			absent: []string{"22.25°C", "VueScan", "🔭"},
 		},
 		{
+			// The two paths that had never seen a real file until 2026-08-27.
+			file: "gps-long-exposure.jpg",
+			want: []string{
+				"🌐: 45.7746°N, 15.9943°E", // the location line, from GPS
+				"6\"",                     // >= 1 second, in seconds notation
+				"🔭: 50mm F1.7",            // ExifIFD LensModel
+				"SONY SLT-A55V",
+			},
+		},
+		{
+			// Somebody else's photograph: IFD0 Artist names another
+			// photographer, so none of the configured attribution applies.
+			file: "other-owner.jpg",
+			want: []string{"© 2015 Vedran Falica"},
+			absent: []string{
+				"nfalica@gmail.com",   // the config artist must not appear
+				"All rights reserved", // nor the config copyright
+			},
+		},
+		{
+			// A manual lens with no electrical contacts: the body records
+			// FNumber = 0, which is not an aperture.
+			file: "manual-lens.jpg",
+			want: []string{"📷: PENTAX K20D", "1/100", "ISO 100"},
+			absent: []string{
+				"ƒ/", // no aperture at all, and certainly not "ƒ/0"
+				"🔭",  // the lens is in MakerNote, which is not read
+			},
+		},
+		{
+			file: "two-word-maker.jpg",
+			want: []string{
+				"📷: KONICA MINOLTA DYNAX 7D", // the whole brand, not "KONICA"
+				"1\"",                        // exactly 1 second: the branch boundary
+			},
+		},
+		{
+			// The other stitcher: Microsoft ICE leaves no report in
+			// UserComment (unlike Kolor Autopano, see camera-bare-model), and
+			// its XMP carries the lens.
+			file: "stitch-ice.jpg",
+			want: []string{
+				"📷: Zenza Bronica GS-1",
+				"🔭: Zenza Bronica Zenzanon-PG 65mm F4",
+			},
+			absent: []string{"Microsoft ICE"}, // the XMP CreatorTool is not metadata
+		},
+		{
 			// No EXIF segment at all: not an error, and not an empty block —
 			// the attribution defaults from the embedded config still render.
 			// No EXIF also means no DateTimeOriginal, so the © line carries no
@@ -294,6 +342,99 @@ func TestAttributionSettings(t *testing.T) {
 		})
 		if !strings.Contains(got, "neven@falica.net") {
 			t.Errorf("override_exif with an empty default blanked the artist\n--- got\n%s", got)
+		}
+	})
+}
+
+// TestGPSLocation covers the location_from_gps modes against the one fixture
+// that carries coordinates. The default (plain coordinates) is covered by the
+// fixture above; these are the alternatives and the off switch.
+func TestGPSLocation(t *testing.T) {
+	tests := []struct {
+		mode   string
+		want   string
+		absent string
+	}{
+		{contextexif.GPSOpenStreetMap, "🌐: https://www.openstreetmap.org/?mlat=45.774623&mlon=15.994265", ""},
+		{contextexif.GPSGoogleMaps, "🌐: https://maps.google.com/?q=45.774623,15.994265", ""},
+		{contextexif.GPSOff, "", "🌐"},
+		{"nonsense", "🌐: 45.7746°N, 15.9943°E", ""}, // unrecognised falls back to the default
+	}
+
+	data, err := os.ReadFile(filepath.Join("testdata", "gps-long-exposure.jpg"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	for _, tt := range tests {
+		t.Run(tt.mode, func(t *testing.T) {
+			cfg, err := contextexif.Default()
+			if err != nil {
+				t.Fatalf("embedded default config: %v", err)
+			}
+			cfg.General.LocationFromGPS = tt.mode
+
+			fields, err := meta.Resolve(data, cfg)
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			got := render.Block(cfg, fields)
+
+			if tt.want != "" && !strings.Contains(got, tt.want) {
+				t.Errorf("block is missing %q\n--- got\n%s", tt.want, got)
+			}
+			if tt.absent != "" && strings.Contains(got, tt.absent) {
+				t.Errorf("block unexpectedly contains %q\n--- got\n%s", tt.absent, got)
+			}
+		})
+	}
+}
+
+// TestOwnerRule covers what `owner` decides: whether the configured attribution
+// belongs on a given photograph at all.
+func TestOwnerRule(t *testing.T) {
+	block := func(t *testing.T, file string, tweak func(*contextexif.Attribution)) string {
+		t.Helper()
+		cfg, err := contextexif.Default()
+		if err != nil {
+			t.Fatalf("embedded default config: %v", err)
+		}
+		tweak(&cfg.Attribution)
+
+		data, err := os.ReadFile(filepath.Join("testdata", file))
+		if err != nil {
+			t.Fatalf("read fixture: %v", err)
+		}
+		fields, err := meta.Resolve(data, cfg)
+		if err != nil {
+			t.Fatalf("Resolve: %v", err)
+		}
+		return render.Block(cfg, fields)
+	}
+
+	t.Run("an unset owner restores the old fallback-per-field behaviour", func(t *testing.T) {
+		got := block(t, "other-owner.jpg", func(a *contextexif.Attribution) { a.Owner = "" })
+		if !strings.Contains(got, "© 2015 Vedran Falica · All rights reserved") {
+			t.Errorf("expected the config copyright to fill the empty tag\n--- got\n%s", got)
+		}
+	})
+
+	t.Run("the owner's own photo still gets the configured copyright", func(t *testing.T) {
+		// scan-xmp-lens-only's IFD0 Artist is "Neven Falica", the configured
+		// owner, written without the <email> the config default carries.
+		got := block(t, "scan-xmp-lens-only.jpg", func(a *contextexif.Attribution) {
+			a.Owner = "Neven Falica"
+		})
+		if !strings.Contains(got, "© 2023 Neven Falica · All rights reserved") {
+			t.Errorf("the owner's own photo lost its configured attribution\n--- got\n%s", got)
+		}
+	})
+
+	t.Run("override_exif does not reach somebody else's photo", func(t *testing.T) {
+		got := block(t, "other-owner.jpg", func(a *contextexif.Attribution) {
+			a.OverrideExif = true // would otherwise replace the artist outright
+		})
+		if !strings.Contains(got, "© 2015 Vedran Falica") || strings.Contains(got, "nfalica@gmail.com") {
+			t.Errorf("override_exif overwrote another photographer's attribution\n--- got\n%s", got)
 		}
 	})
 }

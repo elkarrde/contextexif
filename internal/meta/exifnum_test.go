@@ -21,11 +21,11 @@ func TestFormatShutter(t *testing.T) {
 		{1, 125, "1/125"},
 		{10, 1250, "1/125"}, // unreduced form of 1/125
 		{1, 8000, "1/8000"},
-		{1, 1, "1"},   // 1 second
-		{2, 1, "2"},   // 2 seconds
-		{3, 2, "1.5"}, // 1.5 seconds
-		{0, 125, ""},  // degenerate
-		{1, 0, ""},    // degenerate
+		{1, 1, "1\""},   // 1 second, in the photographic seconds notation
+		{2, 1, "2\""},   // 2 seconds
+		{3, 2, "1.5\""}, // 1.5 seconds
+		{0, 125, ""},    // degenerate
+		{1, 0, ""},      // degenerate
 	}
 	for _, c := range cases {
 		if got := formatShutter(c.num, c.den); got != c.want {
@@ -46,6 +46,14 @@ func TestFormatApertureFocal(t *testing.T) {
 	}
 	if got := formatAperture(4, 0); got != "" {
 		t.Errorf("formatAperture(4/0) = %q, want empty", got)
+	}
+	// A manual lens with no electrical contacts: the body writes FNumber = 0,
+	// which is an absence, not an aperture of zero.
+	if got := formatAperture(0, 10); got != "" {
+		t.Errorf("formatAperture(0/10) = %q, want empty", got)
+	}
+	if got := formatFocal(0, 1); got != "" {
+		t.Errorf("formatFocal(0/1) = %q, want empty", got)
 	}
 	if got := formatFocal(180, 1); got != "180mm" {
 		t.Errorf("formatFocal(180/1) = %q, want 180mm", got)

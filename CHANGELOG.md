@@ -24,6 +24,61 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-08-27
+
+Fourteen new photographs arrived — Sony A55V frames with GPS, a spread of Pentax
+K20D lenses, two Konica Minolta Dynax 7D frames, a photo by another
+photographer, a Microsoft ICE panorama — and running the reader over them found
+two bugs and settled four open questions. Five of them are now fixtures.
+
+### Fixed
+
+- **`ƒ/0` on a fully manual lens.** A K-mount body with no electrical contacts
+  writes `FNumber = 0`; that is an absence, not an aperture, and now renders as
+  nothing at all. `FocalLength = 0` and `ISO = 0` are treated the same way.
+
+- **A two-word EXIF `Make` lost half its brand.** `combineMakeModel` prefixed
+  the maker's *first word* only, so `KONICA MINOLTA` + `DYNAX 7D` rendered
+  "KONICA DYNAX 7D" and `Zenza Bronica` + `GS-1` rendered "Zenza GS-1" — naming
+  a maker that never made the camera. The whole brand is kept now, with the
+  corporate-form words cameras append (`CORPORATION`, `IMAGING`, `LTD`, …)
+  trimmed, which is what the first-word rule was really for. This changed
+  `scan-xmp-lens-only.golden`, where the bug had been sitting in a golden file
+  since the fixtures were written.
+
+### Changed
+
+- **Exposures of a second and longer now carry the seconds mark**: `6"`, `1"`,
+  `1.5"`, in the notation on a shutter dial. A bare `6` between a focal length
+  and an aperture read as nothing at all. Sub-second exposures are unchanged
+  (`1/125`).
+
+### Added
+
+- **The 🌐 line can come from GPS.** `location_from_gps` in `[general]`:
+  `"coords"` (the default) renders `45.7746°N, 15.9943°E`, `"osm"` and
+  `"gmaps"` render a map link, `"off"` reads no GPS. A place name from XMP or
+  the Comments block always wins — this only fills a line that would otherwise
+  be empty. No reverse geocoding: naming the place needs a network service and
+  somebody's gazetteer, and this app is one offline binary.
+
+- **`owner` in `[attribution]`.** When a JPEG names someone *else* as its
+  Artist, none of the configured attribution is applied to it: the file's own
+  values stand alone, and this outranks `override_exif`. Filling a stranger's
+  photograph with your copyright notice is a false claim, not a fallback. The
+  comparison ignores case and any `<email>` trailer. Empty (the pre-0.3.0
+  behaviour) means the question is never asked.
+
+- **Five new fixtures**, and the two paths that had been waiting on a
+  photograph nobody had shot yet: `gps-long-exposure.jpg` (the 🌐 line's first
+  real file, and `formatShutter`'s ≥ 1 second branch, a 6-second frame),
+  `other-owner.jpg`, `manual-lens.jpg`, `two-word-maker.jpg`, and
+  `stitch-ice.jpg` (a Microsoft ICE panorama, which unlike the Kolor Autopano
+  one leaves no stitcher report in UserComment). `make_fixtures.go` grew a
+  `keepGPS` flag — GPS is still stripped from every fixture that is not about
+  the location line — and a `-local` staging directory for photographs not yet
+  filed in the masterdata repo.
+
 ## [0.2.0] — 2026-08-26
 
 Minor, not patch: the `©` line now carries a year by default, so the rendered

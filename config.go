@@ -32,6 +32,33 @@ type Config struct {
 type General struct {
 	ShowAuthorCopyright bool `toml:"show_author_copyright"`
 	EnableExifFallback  bool `toml:"enable_exif_fallback"`
+
+	// LocationFromGPS renders the 🌐 line from the JPEG's GPS coordinates when
+	// nothing else supplied a location: GPSCoords (the default) writes them out,
+	// GPSOpenStreetMap / GPSGoogleMaps write a map link instead, GPSOff reads no
+	// GPS at all. A textual location always wins — see meta.gpsLocation.
+	LocationFromGPS string `toml:"location_from_gps"`
+}
+
+// General.LocationFromGPS values.
+const (
+	GPSCoords        = "coords" // "45.7746°N, 15.9942°E" (default)
+	GPSOpenStreetMap = "osm"    // an openstreetmap.org link
+	GPSGoogleMaps    = "gmaps"  // a maps.google.com link
+	GPSOff           = "off"    // do not read GPS
+)
+
+// GPSMode returns the configured GPS rendering, resolving "" (a config.toml
+// predating the key) and unrecognised values to the default, for the same
+// reason as Attribution.YearMode: a GUI app has nowhere to report a bad setting,
+// so it falls back rather than failing the render.
+func (g General) GPSMode() string {
+	switch g.LocationFromGPS {
+	case GPSOpenStreetMap, GPSGoogleMaps, GPSOff:
+		return g.LocationFromGPS
+	default:
+		return GPSCoords
+	}
 }
 
 // Section is one output line: an emoji label, the source fields it draws from
@@ -71,6 +98,15 @@ type Attribution struct {
 	// over the file. An empty configured value still falls back to the file's
 	// tag either way, so this can never blank a line that had something in it.
 	OverrideExif bool `toml:"override_exif"`
+
+	// Owner is who "you" are, for deciding whether the values above apply to a
+	// given photograph at all: when the file names an Artist who is not this
+	// person, none of the configured attribution is used and the file's own
+	// values stand alone — your "All rights reserved" does not belong on
+	// somebody else's photo. Empty (the default) means the question is not
+	// asked and every field falls back independently, which is the behaviour
+	// this had before 0.3.0.
+	Owner string `toml:"owner"`
 
 	// Year selects the year prefixed to the artist ("© 2016 Name · rights"):
 	// YearCapture (the default) from EXIF DateTimeOriginal, YearCurrent from

@@ -75,6 +75,9 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 		resolveExifFallback(fields, d, payload)
 	}
 
+	// The 🌐 line from GPS, only when no one wrote a place name.
+	setIfEmpty(fields, "Location", gpsLocation(d, cfg.General.GPSMode()))
+
 	// Attribution: standard IFD0 tags, with configured fallbacks and the year.
 	resolveAttribution(fields, d, payload, cfg.Attribution)
 
@@ -91,9 +94,46 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 // the parse contract (filling film fields from standard EXIF), while
 // attribution is its own source ("exif_standard") and always reads these tags.
 func resolveAttribution(fields map[string]string, d *exif.Data, payload []byte, a contextexif.Attribution) {
-	artist := preferred(readIFD0(payload, tagArtist), a.DefaultArtist, a.OverrideExif)
+	fileArtist := readIFD0(payload, tagArtist)
+	fileCopyright := readIFD0(payload, tagCopyright)
+
+	artist, copyright := fileArtist, fileCopyright
+	if appliesTo(a, fileArtist) {
+		artist = preferred(fileArtist, a.DefaultArtist, a.OverrideExif)
+		copyright = preferred(fileCopyright, a.DefaultCopyright, a.OverrideExif)
+	}
+
 	fields["Artist"] = withYear(attributionYear(d, a), artist)
-	fields["Copyright"] = preferred(readIFD0(payload, tagCopyright), a.DefaultCopyright, a.OverrideExif)
+	fields["Copyright"] = copyright
+}
+
+// appliesTo reports whether the configured attribution belongs on this
+// photograph. With `owner` set, a file that names somebody else as its Artist
+// keeps its own attribution and nothing else: filling a stranger's photo with
+// your copyright notice is a false claim, not a fallback, and that outranks
+// override_exif. With `owner` unset the question cannot be answered, so every
+// field falls back independently as it always did.
+func appliesTo(a contextexif.Attribution, fileArtist string) bool {
+	if a.Owner == "" || fileArtist == "" {
+		return true
+	}
+	return samePerson(fileArtist, a.Owner)
+}
+
+// samePerson compares two attribution strings by their name, ignoring case and
+// any "<email>" trailer — the same human writes "Neven Falica", "neven falica"
+// and "Neven Falica <nfalica@gmail.com>" across a library tagged over years by
+// different tools.
+func samePerson(a, b string) bool {
+	return personName(a) == personName(b) && personName(a) != ""
+}
+
+// personName reduces an attribution string to its comparable name part.
+func personName(s string) string {
+	if i := strings.IndexByte(s, '<'); i >= 0 {
+		s = s[:i]
+	}
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }
 
 // preferred picks between the file's tag and the configured value. override
@@ -179,7 +219,7 @@ func resolveExifFallback(fields map[string]string, d *exif.Data, payload []byte)
 	if num, den, ok := rationalOf(d, exif.ExifIFD, tagFNumber); ok {
 		setIfEmpty(fields, "Aperture", formatAperture(num, den))
 	}
-	if iso, ok := integerOf(d, exif.ExifIFD, tagISOSpeed); ok {
+	if iso, ok := integerOf(d, exif.ExifIFD, tagISOSpeed); ok && iso != 0 {
 		setIfEmpty(fields, "EI", strconv.FormatUint(uint64(iso), 10))
 	}
 	if num, den, ok := rationalOf(d, exif.ExifIFD, tagFocalLength); ok {
@@ -217,7 +257,7 @@ func cameraName(payload []byte) string {
 // "Horizon 202", but "PENTAX"+"PENTAX K-5" and "NIKON CORPORATION"+"NIKON D800"
 // stay as the model alone (no "PENTAX PENTAX K-5"). Either being empty is fine.
 func combineMakeModel(mk, model string) string {
-	mk = strings.TrimSpace(mk)
+	mk = brandName(mk)
 	model = strings.TrimSpace(model)
 	if model == "" {
 		return mk
@@ -225,11 +265,30 @@ func combineMakeModel(mk, model string) string {
 	if mk == "" {
 		return model
 	}
-	brand := strings.Fields(mk)[0]
-	if strings.HasPrefix(strings.ToLower(model), strings.ToLower(brand)) {
+	// The prefix test is on the first word only: "PENTAX K20D" already names
+	// "PENTAX", and "NIKON D600" already names "NIKON CORPORATION"'s brand.
+	if strings.HasPrefix(strings.ToLower(model), strings.ToLower(strings.Fields(mk)[0])) {
 		return model
 	}
-	return brand + " " + model
+	return mk + " " + model
+}
+
+// brandName trims an EXIF Make down to the brand as a person would say it,
+// dropping the corporate-form words cameras append. Two-word makers are the
+// reason this is not simply the first word: "KONICA MINOLTA" + "DYNAX 7D" is a
+// Konica Minolta Dynax 7D, and "Zenza Bronica" + "GS-1" a Zenza Bronica GS-1 —
+// taking the first word alone produced "KONICA DYNAX 7D" and "Zenza GS-1",
+// naming a maker that never made the camera.
+func brandName(mk string) string {
+	var kept []string
+	for _, w := range strings.Fields(mk) {
+		switch strings.ToUpper(strings.Trim(w, ".,")) {
+		case "CORPORATION", "CORP", "CO", "COMPANY", "LTD", "INC", "GMBH", "IMAGING", "OPTICAL":
+			continue
+		}
+		kept = append(kept, w)
+	}
+	return strings.Join(kept, " ")
 }
 
 // readIFD0 reads a string-valued IFD0 tag, tolerating a nil payload.

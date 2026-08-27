@@ -17,6 +17,10 @@ import (
 // TIFF field types decoded for the numeric standard-EXIF fallbacks. Only the
 // three the fallback tags actually use are named; anything else is treated as
 // "unreadable" and the field is simply left empty.
+// secondsMark is the photographic notation for a whole-second exposure: 6" is
+// six seconds, as written on a shutter dial and in exposure tables.
+const secondsMark = "\""
+
 const (
 	typeShort    uint16 = 3 // uint16
 	typeLong     uint16 = 4 // uint32 (ISO is occasionally stored as LONG)
@@ -58,32 +62,37 @@ func integerOf(d *exif.Data, ifd exif.IFDID, tag uint16) (uint32, bool) {
 
 // formatShutter renders an ExposureTime RATIONAL the way it is written by hand
 // (docs/examples.txt): sub-second exposures as the reciprocal "1/125" (so
-// 1/125 and the equivalent 10/1250 both print "1/125"), one-second-and-over as a
-// trimmed decimal ("2", "1.5"). Returns "" for a degenerate 0 numerator/
-// denominator.
+// 1/125 and the equivalent 10/1250 both print "1/125"), one second and over in
+// the photographic seconds notation ("6\"", "1.5\"") — a bare "6" sitting
+// between a focal length and an aperture reads as nothing at all. Returns "" for
+// a degenerate 0 numerator/denominator.
 func formatShutter(num, den uint32) string {
 	if num == 0 || den == 0 {
 		return ""
 	}
 	if num >= den { // >= 1 second
-		return trimFloat(float64(num)/float64(den), 1)
+		return trimFloat(float64(num)/float64(den), 1) + secondsMark
 	}
 	return "1/" + strconv.Itoa(int(math.Round(float64(den)/float64(num))))
 }
 
 // formatAperture renders an FNumber RATIONAL as "ƒ/7.1" (the canonical form in
-// the first examples batch), one decimal, trailing zero dropped ("ƒ/8").
+// the first examples batch), one decimal, trailing zero dropped ("ƒ/8"). A zero
+// numerator means the body had no aperture to record — every K-mount body
+// writes FNumber = 0 for a fully manual lens with no electrical contacts — and
+// yields no value at all rather than the nonsense "ƒ/0".
 func formatAperture(num, den uint32) string {
-	if den == 0 {
+	if num == 0 || den == 0 {
 		return ""
 	}
 	return "ƒ/" + trimFloat(float64(num)/float64(den), 1)
 }
 
 // formatFocal renders a FocalLength RATIONAL as "180mm" (whole where possible,
-// one decimal otherwise: "10.5mm").
+// one decimal otherwise: "10.5mm"). A zero numerator is treated like an absent
+// tag, for the same reason as formatAperture: "0mm" is not a focal length.
 func formatFocal(num, den uint32) string {
-	if den == 0 {
+	if num == 0 || den == 0 {
 		return ""
 	}
 	return trimFloat(float64(num)/float64(den), 1) + "mm"

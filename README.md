@@ -51,7 +51,7 @@ contextexif.exe -uninstall
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 `contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.2.0.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.3.0.exe`.
 
 ## Metadata sources
 
@@ -82,6 +82,12 @@ To customise, copy that file to `%APPDATA%\contextexif\config.toml` and edit it
 — the app checks that path first and falls back to the embedded default. No
 rebuild needed to change emoji, field lists, or separators.
 
+The `🌐` line falls back to the JPEG's GPS coordinates when no place name was
+recorded: `location_from_gps` in `[general]` renders them as `45.7746°N,
+15.9943°E` (`"coords"`, the default), as an OpenStreetMap or Google Maps link
+(`"osm"` / `"gmaps"`), or not at all (`"off"`). There is no reverse geocoding —
+naming the place needs a network service, and this is one offline binary.
+
 The `©` line has its own settings under `[attribution]`. It reads the JPEG's own
 IFD0 `Artist` and `Copyright` tags, using `default_artist` / `default_copyright`
 to fill whatever the file lacks; `override_exif = true` flips that round so the
@@ -89,6 +95,11 @@ configured values win instead. The year comes from `year`: `"capture"` (the
 default) takes it from EXIF `DateTimeOriginal` — and leaves it out entirely when
 the file has no readable date, rather than guessing — while `"current"` uses
 today's year and `"none"` drops it.
+
+`owner` says who *you* are. When a photograph names somebody else as its Artist,
+none of the configured attribution is applied to it — your "All rights reserved"
+does not belong on another photographer's frame, and that outranks
+`override_exif`. Leave `owner` empty to skip the question entirely.
 
 ## Build
 

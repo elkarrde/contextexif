@@ -98,8 +98,8 @@ func TestRollCliPassthrough(t *testing.T) {
 	}
 }
 
-// TestCombineMakeModel covers the Horizon 202 case, brand de-duplication, and
-// empty inputs.
+// TestCombineMakeModel covers the Horizon 202 case, brand de-duplication,
+// two-word makers, and empty inputs.
 func TestCombineMakeModel(t *testing.T) {
 	cases := []struct{ mk, model, want string }{
 		{"Horizon", "202", "Horizon 202"},
@@ -107,6 +107,11 @@ func TestCombineMakeModel(t *testing.T) {
 		{"NIKON CORPORATION", "NIKON D800", "NIKON D800"},
 		{"MINOLTA", "XD-7", "MINOLTA XD-7"},
 		{"OLYMPUS IMAGING CORP.", "C-5000Z", "OLYMPUS C-5000Z"},
+		// Two-word makers: the whole brand is kept, not just its first word.
+		{"KONICA MINOLTA", "DYNAX 7D", "KONICA MINOLTA DYNAX 7D"},
+		{"Zenza Bronica", "GS-1", "Zenza Bronica GS-1"},
+		{"SONY", "SLT-A55V", "SONY SLT-A55V"},
+		{"Panasonic", "DMC-L1", "Panasonic DMC-L1"},
 		{"", "202", "202"},
 		{"Horizon", "", "Horizon"},
 	}

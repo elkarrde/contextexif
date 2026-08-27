@@ -71,6 +71,15 @@ var fixtures = []struct {
 	// leaving only the Windows XPComment mirror.
 	dropXMP, dropUserComment bool
 
+	// keepGPS retains the GPS sub-IFD, which is otherwise dropped. Set it only
+	// for a fixture whose point is the 🌐 line: coordinates are the one piece
+	// of a photograph's metadata that says where its photographer stood.
+	keepGPS bool
+
+	// local reads the source from the staging directory (-local) rather than
+	// the masterdata repo — for a photo that has not been filed there yet.
+	local bool
+
 	// faithful fixtures must render exactly as the photo they came from.
 	// Derived ones (the drop* flags above) must NOT: if the block still
 	// matches, the transform silently did nothing and the fixture is useless.
@@ -131,6 +140,52 @@ var fixtures = []struct {
 			"(developing temperature, scanner software, lens) must not",
 	},
 	{
+		src:     "DSC01588_AF50_1.7_long-exp_GPS.JPG",
+		dst:     "gps-long-exposure.jpg",
+		local:   true,
+		keepGPS: true,
+		why: "the 🌐 line from GPS (the section had never rendered from any " +
+			"file) and formatShutter's >= 1 second branch, a 6-second frame — " +
+			"two paths that waited on a photograph nobody had shot yet. Also " +
+			"a lens from the ExifIFD LensModel tag, which only the Sony " +
+			"bodies in the library write",
+	},
+	{
+		src:   "DSC_8553_other-owner.JPG",
+		dst:   "other-owner.jpg",
+		local: true,
+		why: "a photograph by somebody else: IFD0 Artist names a different " +
+			"photographer and there is no Copyright tag, so the configured " +
+			"attribution must not be applied to it at all (the `owner` rule)",
+	},
+	{
+		src:   "K20D6117_M50_1.7.JPG",
+		dst:   "manual-lens.jpg",
+		local: true,
+		why: "a fully manual lens on a digital body: no electrical contacts, " +
+			"so the camera writes FNumber = 0, which must render as no " +
+			"aperture at all rather than \"ƒ/0\". The lens name itself lives " +
+			"only in MakerNote, which the reader does not read — so there is " +
+			"no 🔭 line either",
+	},
+	{
+		src:   "PICT0846_SAL-1855.JPG",
+		dst:   "two-word-maker.jpg",
+		local: true,
+		why: "a two-word EXIF Make: \"KONICA MINOLTA\" + \"DYNAX 7D\" must " +
+			"keep the whole brand (taking the first word alone named a maker " +
+			"that never made the camera). Also a 1-second exposure, the " +
+			"boundary of formatShutter's two branches",
+	},
+	{
+		src:   "Scan-260817-0002_stitch esm.jpg",
+		dst:   "stitch-ice.jpg",
+		local: true,
+		why: "a panorama stitched in Microsoft ICE rather than Kolor " +
+			"Autopano: no stitcher report in UserComment this time, the lens " +
+			"in XMP, and a two-word maker (\"Zenza Bronica\" + \"GS-1\")",
+	},
+	{
 		src:             "Scan-241229-0039 (M28) es.jpg",
 		dst:             "xpcomment-only.jpg",
 		dropXMP:         true,
@@ -144,6 +199,8 @@ var fixtures = []struct {
 func main() {
 	src := flag.String("src", filepath.Join("..", "masterdata", "testdata"),
 		"directory holding the original photos")
+	local := flag.String("local", filepath.Join("testdata", "originals"),
+		"staging directory for photos not yet filed in the masterdata repo")
 	flag.Parse()
 
 	outDir := "testdata"
@@ -157,11 +214,15 @@ func main() {
 	}
 
 	for _, f := range fixtures {
-		in, err := os.ReadFile(filepath.Join(*src, f.src))
-		if err != nil {
-			fatal("%s: %v (pass -src if the masterdata repo is elsewhere)", f.src, err)
+		dir := *src
+		if f.local {
+			dir = *local
 		}
-		out, err := strip(in, f.dropXMP, f.dropUserComment)
+		in, err := os.ReadFile(filepath.Join(dir, f.src))
+		if err != nil {
+			fatal("%s: %v (pass -src/-local if the photos are elsewhere)", f.src, err)
+		}
+		out, err := strip(in, f.dropXMP, f.dropUserComment, f.keepGPS)
 		if err != nil {
 			fatal("%s: %v", f.src, err)
 		}
@@ -191,7 +252,7 @@ func main() {
 // strip returns a JPEG holding only the metadata the parse contract reads: the
 // XMP APP1 verbatim, a rebuilt EXIF APP1 without IFD1/GPS/MakerNote, and an 8x8
 // grey image in place of the photograph.
-func strip(in []byte, dropXMP, dropUserComment bool) ([]byte, error) {
+func strip(in []byte, dropXMP, dropUserComment, keepGPS bool) ([]byte, error) {
 	segs, _, err := jpeg.Parse(bytes.NewReader(in))
 	if err != nil {
 		return nil, err
@@ -201,7 +262,7 @@ func strip(in []byte, dropXMP, dropUserComment bool) ([]byte, error) {
 	for _, s := range segs {
 		switch {
 		case jpeg.IsEXIF(s):
-			payload, err := rebuildEXIF(s.Data, dropUserComment)
+			payload, err := rebuildEXIF(s.Data, dropUserComment, keepGPS)
 			if err != nil {
 				return nil, fmt.Errorf("rebuild EXIF: %w", err)
 			}
@@ -234,14 +295,16 @@ func strip(in []byte, dropXMP, dropUserComment bool) ([]byte, error) {
 
 // rebuildEXIF parses an EXIF APP1 payload and writes it back out. The round
 // trip is what removes IFD1: exif.Data models IFD0, the Exif sub-IFD and the
-// GPS sub-IFD only, so the thumbnail is gone by construction. GPS and MakerNote
-// are dropped explicitly.
-func rebuildEXIF(payload []byte, dropUserComment bool) ([]byte, error) {
+// GPS sub-IFD only, so the thumbnail is gone by construction. MakerNote is
+// dropped explicitly, and so is GPS unless the fixture is about the 🌐 line.
+func rebuildEXIF(payload []byte, dropUserComment, keepGPS bool) ([]byte, error) {
 	d, err := exif.Parse(payload)
 	if err != nil {
 		return nil, err
 	}
-	d.RemoveIFD(exif.GPSIFD)
+	if !keepGPS {
+		d.RemoveIFD(exif.GPSIFD)
+	}
 	d.Remove(exif.ExifIFD, tagMakerNote)
 	if dropUserComment {
 		d.Remove(exif.ExifIFD, tagUserComment)

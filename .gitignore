@@ -46,3 +46,8 @@ dist/contextexif*
 # no photograph — see testdata/make_fixtures.go) and the .golden blocks they
 # render to. They are part of the test suite. The large sample photos they are
 # generated from live in the sibling masterdata repo, not here.
+
+# testdata/originals/ IS ignored: a staging area for full-size photographs a
+# fixture is being cut from, before they are filed in the masterdata repo.
+# Megabytes of image data that must never be committed here.
+testdata/originals/

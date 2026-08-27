@@ -120,7 +120,18 @@ here:
 
 - ~~A committed `testdata/` JPEG fixture exercising the full JPEG → XMP →
   render path inside `go test`.~~ **Done** (2026-08-26): `fixture_test.go` plus
-  nine generated fixtures in `testdata/`. See `STATUS.md`.
+  fourteen generated fixtures in `testdata/`. See `STATUS.md`.
+
+- **Layer 4 of the parse contract is documented but not implemented.**
+  `CLAUDE.md`, `README.md`, `docs/DESIGN.md` and `STATUS.md` all describe
+  `ImageDescription` / `Xmp.dc.description` as a last-resort source used to
+  avoid an empty camera line; no code reads either tag. Noticed 2026-08-27
+  while surveying the new photographs — and they are an argument for leaving it
+  unbuilt: the Sony writes `ImageDescription = "SONY DSC"` and the Dynax 7D
+  writes `"KONICA MINOLTA DIGITAL CAMERA"`, so the layer as specified would
+  surface a camera line saying nothing at all. Decide which way it goes — build
+  it with a junk filter, or strike it from the docs — rather than leaving the
+  documents describing a reader that does not exist.
 
 ### Test data still wanted
 
@@ -129,16 +140,19 @@ the library has the shape they need. Neven is collecting them; add each as a
 fixture in `testdata/make_fixtures.go` as it turns up, with an assertion naming
 the branch it covers. Roughly in order of value:
 
-1. **A long exposure, 1 second or slower.** `formatShutter` renders `num >= den`
-   as `2` rather than `1/2`, and every exposure in the library is 1/13 or
-   faster. Any night or bulb frame.
+1. ~~**A long exposure, 1 second or slower.**~~ **Done** (2026-08-27):
+   `gps-long-exposure.jpg`, a 6-second Sony A55V frame, plus the 1-second
+   `two-word-maker.jpg` on the branch boundary. Both render in the seconds
+   notation (`6"`, `1"`) the branch gained at the same time.
 2. **Stacked filters.** The filter section joins with `" + "`; only one
    single-filter photo exists. An IR + ND frame, say.
 3. **A lab-developed roll** with `Developed by` recorded — the 🧪 line's first
    field, never populated by any fixture (only Developer/Temperature/Time are).
-4. **Anything carrying `Location`.** The 🌐 section has never rendered once.
-   ExifNotes does not write the key, so this likely needs hand-tagging — and the
-   key is one of the three not yet in the vault's Metadata Standard (above).
+4. **A hand-tagged textual `Location`.** The 🌐 section renders from GPS since
+   0.3.0 (`gps-long-exposure.jpg`), but its *text* source — a place name like
+   "Verona, Italy", which is what the line is really for — still has no file.
+   ExifNotes does not write the key, so this needs hand-tagging, and the key is
+   one of the three not yet in the vault's Metadata Standard (above).
 5. **A file with no Make/Model but an ImageDescription** — the layer-3 last
    resort, which exists only to avoid an empty camera line and is entirely
    untested.
