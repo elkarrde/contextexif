@@ -24,6 +24,24 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+### Added
+
+- **The zip's `README.txt` now says to unblock the download first** — right-click
+  the `.zip` → Properties → Unblock, *before* extracting.
+
+  Windows marks anything that came from the internet and passes that mark to
+  whatever is extracted from a marked `.zip`. contextexif is not signed by a
+  certificate authority, so on a marked copy Windows shows the full-screen blue
+  "Windows protected your PC" and hides **Run anyway** behind a **More info**
+  link most people never click. Unblocking the zip clears the mark before it
+  spreads, and nothing warns about anything — which is a better instruction than
+  "click through the scary dialog".
+
+  It went unnoticed until 0.9.1 shipped because every copy tested so far was
+  *copied* to the Windows box rather than downloaded, and a copied file carries
+  no mark. The first person to download a release is the first person to see it.
+
+
 ## [0.9.1] — 2026-08-28
 
 ### Changed

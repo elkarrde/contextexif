@@ -21,7 +21,20 @@ Nothing is ever written back to the photograph.
 Installing
 ----------
 
-Double-click install.bat.
+If you downloaded this as a .zip, unblock it first: right-click the .zip,
+choose Properties, tick Unblock at the bottom, click OK - and only then
+extract it.
+
+Windows marks every file that came from the internet, and passes the mark
+on to whatever you extract from a marked .zip. ContextEXIF is not signed by
+a certificate authority - that costs money it does not have - so on a marked
+copy Windows shows a blue "Windows protected your PC" screen and hides the
+Run anyway button behind a "More info" link. Unblocking the .zip clears the
+mark before it spreads, and nothing warns you about anything.
+
+If you have already extracted it, do the same on contextexif.exe itself.
+
+Then double-click install.bat.
 
 That copies the app into your own user folder, adds "Copy image metadata" to
 the right-click menu for .jpg and .jpeg files, and puts ContextEXIF in the
