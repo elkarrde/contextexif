@@ -240,6 +240,13 @@ ROAMING="$(printf '%s' "$WINEPREFIX"/drive_c/users/*/AppData/Roaming | head -1)"
 CONFIG_DIR="$ROAMING/contextexif"
 CONFIG="$CONFIG_DIR/config.toml"
 
+# The three places an installed app puts itself, derived from the same profile
+# as CONFIG so they cannot drift apart: the copy of the binary, the Start-menu
+# folder, and (in user.reg) the "Add or remove programs" entry.
+LOCALAPP="$(dirname "$ROAMING")/Local"
+INSTALL_DIR="$LOCALAPP/Programs/ContextEXIF"
+MENU_DIR="$ROAMING/Microsoft/Windows/Start Menu/Programs/ContextEXIF"
+
 # wine_config <file> installs a config.toml in the prefix; --none removes it.
 wine_config() {
 	rm -rf "$CONFIG_DIR"
@@ -435,6 +442,23 @@ shoot() { # shoot <name> — best-effort screenshot, never fatal
 	return 0
 }
 
+# reg_flush makes user.reg readable: Wine writes it lazily, so a grep taken
+# straight after a registry change reads the file as it was before.
+reg_flush() {
+	"$WINESERVER" -k 2>/dev/null
+	sleep 1
+}
+
+REG="$WINEPREFIX/user.reg"
+
+regkeys() { # count of our verb keys currently in user.reg
+	local n
+	reg_flush
+	# grep -c prints 0 *and* exits 1 on no match, so guard the status, not the output
+	n="$(grep -ac 'shell..contextexif' "$REG" 2>/dev/null)" || true
+	echo "${n:-0}"
+}
+
 # ---------------------------------------------------------------- the checks --
 
 say "1. Version and help"
@@ -454,30 +478,101 @@ else
 	bad "/help did not print the '/' flag style"
 fi
 
-say "2. Argv contract (exactly one JPEG)"
+say "2. Argv contract, and the bare launch"
 fresh_start
-for cse in zero two; do
-	case "$cse" in
-	zero) (runexe "$WORK/argv-$cse.log") & ;;
-	two)
-		cp -f "$SHOT" "$WORK/sample2.jpg"
-		(runexe "$WORK/argv-$cse.log" "$SHOT" "$WORK/sample2.jpg") &
-		;;
-	esac
-	if wait_window 12; then
-		shoot "dialog-$cse"
-		dismiss
-		wait $! 2>/dev/null
-		if [ "$(exit_code "$WORK/argv-$cse.log")" = "2" ]; then
-			ok "$cse args -> error dialog, exit 2"
-		else
-			bad "$cse args -> exit $(exit_code "$WORK/argv-$cse.log"), expected 2"
-		fi
+
+# Explorer is registered with MultiSelectModel=Document, so a multi-select
+# arrives as one launch with every path in argv. The app must answer with a
+# single error dialog rather than opening a window per file.
+cp -f "$SHOT" "$WORK/sample2.jpg"
+(runexe "$WORK/argv-two.log" "$SHOT" "$WORK/sample2.jpg") &
+if wait_window 12; then
+	shoot "dialog-two"
+	dismiss
+	wait $! 2>/dev/null
+	if [ "$(exit_code "$WORK/argv-two.log")" = "2" ]; then
+		ok "two args -> error dialog, exit 2"
 	else
-		bad "$cse args -> no dialog appeared"
-		kill %1 2>/dev/null
+		bad "two args -> exit $(exit_code "$WORK/argv-two.log"), expected 2"
 	fi
-done
+else
+	bad "two args -> no dialog appeared"
+	kill %1 2>/dev/null
+fi
+
+# No arguments at all is not Explorer: it is a double-click on the exe. The app
+# offers to register itself (only while it is not registered), then asks which
+# file to read. Start from a machine where it is definitely unregistered, or
+# there is no offer to see and the check silently tests nothing.
+fresh_start
+(runexe "$WORK/prerun-uninstall.log" /uninstall) &
+dismiss
+wait $! 2>/dev/null
+
+fresh_start
+(runexe "$WORK/argv-zero.log") &
+ZERO=$!
+STEPS=0
+if wait_window 20; then
+	shoot "first-run-offer"
+	# Return is Yes: the offer's default button, and the path worth testing —
+	# it is the whole reason a non-technical user never has to find a .bat.
+	press_until Return 8 && STEPS=$((STEPS + 1))
+	if wait_window 20; then
+		shoot "first-run-installed"
+		press_until Return 8 && STEPS=$((STEPS + 1))
+	fi
+	if wait_window 20; then
+		shoot "first-run-picker"
+		# Escape cancels the common Open dialog.
+		press_until Escape 8 && STEPS=$((STEPS + 1))
+	fi
+else
+	kill %1 2>/dev/null
+fi
+wait $ZERO 2>/dev/null
+
+if [ "$STEPS" -eq 3 ]; then
+	ok "no args -> install offer, confirmation, then the file chooser"
+else
+	bad "no args -> $STEPS of the 3 expected dialogs appeared"
+fi
+if [ "$(exit_code "$WORK/argv-zero.log")" = "0" ]; then
+	ok "a cancelled file chooser exits 0 — not an error"
+else
+	bad "no args -> exit $(exit_code "$WORK/argv-zero.log"), expected 0"
+fi
+if [ "$(regkeys)" -eq 4 ]; then
+	ok "answering Yes to the offer registers the verb"
+else
+	bad "the first-run offer did not register the verb"
+fi
+
+# The offer is made once. With the verb now registered, a second bare launch
+# must go straight to the chooser — a program that asks to install itself every
+# time it opens is a program nobody keeps.
+fresh_start
+(runexe "$WORK/argv-zero2.log") &
+ZERO=$!
+if wait_window 20; then
+	shoot "second-run-picker"
+	press_until Escape 8
+	# Escape closes the chooser. If the offer had been made again this would
+	# have been the offer instead — a Yes/No box, which Escape does not close —
+	# and the chooser would still be to come, so a second window would appear.
+	if wait_window 4; then
+		bad "a second window appeared: the install offer was repeated"
+		press_until Return 6
+		press_until Escape 6
+	else
+		ok "the offer is not repeated once the verb is registered"
+	fi
+	wait $ZERO 2>/dev/null
+else
+	bad "second bare launch showed no window at all"
+	kill %1 2>/dev/null
+	wait $ZERO 2>/dev/null
+fi
 
 say "3. Editable window and clipboard"
 fresh_start
@@ -830,15 +925,6 @@ else
 fi
 
 say "7. HKCU registration"
-regkeys() { # count of our verb keys currently in user.reg
-	local n
-	"$WINESERVER" -k 2>/dev/null # flush: Wine writes user.reg lazily
-	sleep 1
-	# grep -c prints 0 *and* exits 1 on no match, so guard the status, not the output
-	n="$(grep -ac 'shell..contextexif' "$WINEPREFIX/user.reg" 2>/dev/null)" || true
-	echo "${n:-0}"
-}
-
 (runexe "$WORK/uninstall0.log" /uninstall) &
 dismiss
 wait $! 2>/dev/null
@@ -859,7 +945,6 @@ else
 	bad "expected 4 verb keys, found $N"
 fi
 
-REG="$WINEPREFIX/user.reg"
 for want in \
 	'@="Copy image metadata"' \
 	'"MultiSelectModel"="Document"'; do
@@ -918,6 +1003,104 @@ if [ "$(exit_code "$WORK/uninstall2.log")" = "0" ]; then
 	ok "/uninstall on a clean system is idempotent (exit 0)"
 else
 	bad "second /uninstall exits $(exit_code "$WORK/uninstall2.log")"
+fi
+
+say "8. Installed app (binary, Start menu, uninstall entry)"
+
+# Everything below exists because of one decision: an app Windows offers to
+# uninstall has to live somewhere the user will not delete by accident, so
+# /install copies the binary to %LOCALAPPDATA%\Programs\ContextEXIF and points
+# every registration at *that* copy rather than at the one in the download
+# folder. These checks are what hold that decision in place.
+fresh_start
+wine_config "$CFG_SRC"
+(runexe "$WORK/install3.log" /install) &
+dismiss
+wait $! 2>/dev/null
+
+if [ -s "$INSTALL_DIR/contextexif.exe" ]; then
+	ok "/install copies the binary to %LOCALAPPDATA%\\Programs\\ContextEXIF"
+else
+	bad "no installed binary at $INSTALL_DIR/contextexif.exe"
+fi
+
+# The point of the copy: the verb must survive the download folder being
+# deleted, which it only does if the command names the installed path.
+reg_flush
+if grep -aq 'Programs..ContextEXIF..contextexif\.exe' "$REG"; then
+	ok "the context-menu command points at the installed copy, not the download"
+else
+	bad "the context-menu command does not name the installed copy"
+fi
+
+for lnk in "ContextEXIF.lnk" "Uninstall ContextEXIF.lnk"; do
+	if [ -s "$MENU_DIR/$lnk" ]; then
+		# A .lnk written by IPersistFile starts with its header size (0x4C) and
+		# the CLSID of a shell link. A zero-length or truncated file would pass
+		# a plain existence test and be a dead entry in the Start menu.
+		MAGIC="$(head -c 4 "$MENU_DIR/$lnk" | od -An -tx1 | tr -d ' \n')"
+		if [ "$MAGIC" = "4c000000" ]; then
+			ok "Start menu: $lnk is a real shell link"
+		else
+			bad "Start menu: $lnk is not a shell link (starts $MAGIC)"
+		fi
+	else
+		bad "Start menu: $lnk was not created"
+	fi
+done
+
+# The "Add or remove programs" entry. DisplayName and UninstallString are the
+# two Windows actually requires — without either, the app is installed but
+# unlistable and the Uninstall button never appears.
+if grep -aq 'CurrentVersion..Uninstall..ContextEXIF' "$REG"; then
+	ok "an uninstall entry exists under HKCU (no admin rights needed)"
+else
+	bad "no HKCU uninstall entry — the app would not appear in Settings > Apps"
+fi
+for want in \
+	'"DisplayName"="ContextEXIF"' \
+	"\"DisplayVersion\"=\"$VER_SRC\"" \
+	'"UninstallString"=' \
+	'"QuietUninstallString"='; do
+	if grep -aqF "$want" "$REG"; then
+		ok "uninstall entry carries $want"
+	else
+		bad "uninstall entry missing $want"
+	fi
+done
+
+# Now take it all away again. This run is not the installed copy, so the
+# directory goes synchronously — the deferred self-delete only applies when
+# Windows runs the installed exe to uninstall itself, which is the one path
+# these checks cannot drive.
+fresh_start
+(runexe "$WORK/uninstall3.log" /uninstall) &
+dismiss
+wait $! 2>/dev/null
+reg_flush
+
+if [ -e "$INSTALL_DIR" ]; then
+	bad "/uninstall left $INSTALL_DIR behind"
+else
+	ok "/uninstall removes the installed binary"
+fi
+if [ -e "$MENU_DIR" ]; then
+	bad "/uninstall left the Start-menu folder behind"
+else
+	ok "/uninstall removes the Start-menu folder"
+fi
+if grep -aq 'CurrentVersion..Uninstall..ContextEXIF' "$REG"; then
+	bad "/uninstall left the Settings > Apps entry behind"
+else
+	ok "/uninstall removes the Settings > Apps entry"
+fi
+
+# The one thing uninstall must *not* take: the settings the user wrote. A
+# re-install should find them waiting.
+if [ -s "$CONFIG" ]; then
+	ok "/uninstall keeps the user's settings file"
+else
+	bad "/uninstall deleted the settings file at $CONFIG"
 fi
 
 # ------------------------------------------------------------------- summary --

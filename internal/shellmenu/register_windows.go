@@ -31,12 +31,41 @@ func Install() error {
 	if err != nil {
 		return fmt.Errorf("shellmenu: cannot locate executable: %w", err)
 	}
+	return InstallAt(exe)
+}
+
+// InstallAt is Install for a specific executable path, which is what the app's
+// self-install needs: setup.Install copies the binary to a stable per-user
+// location first, and the verb has to point at *that* copy rather than at the
+// downloaded one the user is about to delete along with the zip it came in.
+func InstallAt(exe string) error {
 	for _, ext := range Extensions {
 		if err := installExt(ext, exe); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// Registered reports whether the verb is present for every extension we claim.
+// It answers one question — "does this machine already have the right-click
+// entry?" — asked on a bare double-click of the exe, where the app offers to
+// add it. Anything unreadable counts as absent: offering to install something
+// already installed is a wasted click, while failing to offer it is a user who
+// never finds the feature.
+func Registered() bool {
+	for _, ext := range Extensions {
+		k, err := registry.OpenKey(registry.CURRENT_USER, commandKeyPath(ext), registry.QUERY_VALUE)
+		if err != nil {
+			return false
+		}
+		cmd, _, err := k.GetStringValue("")
+		k.Close()
+		if err != nil || cmd == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // installExt registers the verb and its command key for a single extension.

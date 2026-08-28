@@ -37,8 +37,10 @@ the window.
 **Asked for 2026-08-27; parked the same day**, deliberately: the mark itself is
 a design decision, not a coding one, and the plumbing under it is more than it
 looks. `iconValue` in `internal/shellmenu/keys.go` already registers
-`<exe>,0` — the exe's first icon resource — so the day the binary carries one
-it appears in Explorer with no re-registration and no key change. What is
+`<exe>,0` — the exe's first icon resource — and since 0.8.0 so do the uninstall
+entry's `DisplayIcon` and both Start-menu shortcuts, so the day the binary
+carries one it appears in Explorer, in Settings → Apps and in the Start menu at
+once, with no re-registration and no key change. What is
 missing is the resource itself, and Go has no way to embed one: it takes a
 `.syso` COFF object beside the package, which normally means adding
 `goversioninfo` or `rsrc` as a dependency. This repo has two dependencies and

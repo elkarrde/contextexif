@@ -69,3 +69,18 @@ func ShowError(msg string) {
 func Info(msg string) {
 	fmt.Fprintln(os.Stdout, "contextexif: "+msg)
 }
+
+// Confirm prints the question and answers no. There is no dialog here and no
+// convention for prompting from a -H=windowsgui-shaped entry point, and the one
+// caller is the Windows first-run install offer — which off Windows has nothing
+// to install anyway. Declining is the answer that leaves the machine alone.
+func Confirm(msg string) bool {
+	fmt.Fprintln(os.Stderr, "contextexif: "+msg+" [no]")
+	return false
+}
+
+// PickFile has no counterpart outside Windows: the file chooser is a Win32
+// dialog, and the development fallback is a command that already takes a path.
+func PickFile() (string, error) {
+	return "", fmt.Errorf("no file chooser on this platform — pass a JPEG path")
+}

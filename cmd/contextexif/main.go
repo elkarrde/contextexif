@@ -17,6 +17,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 	"codeberg.org/elkarrde/contextexif"
 	"codeberg.org/elkarrde/contextexif/internal/meta"
 	"codeberg.org/elkarrde/contextexif/internal/render"
+	"codeberg.org/elkarrde/contextexif/internal/setup"
 	"codeberg.org/elkarrde/contextexif/internal/shellmenu"
 	"codeberg.org/elkarrde/contextexif/internal/ui"
 )
@@ -35,10 +37,17 @@ import (
 // versioning convention in CHANGELOG.md: the minor for anything visible (a
 // window-layout or behaviour change, a change in how metadata is parsed), the
 // patch for a batch of fixes or small tweaks.
-const version = "0.7.1"
+const version = "0.8.0"
 
 func main() {
 	args := os.Args[1:]
+
+	// No arguments at all is not Explorer calling: it is somebody who
+	// double-clicked the exe. That is the one launch the app is not told what
+	// to work on, so it asks — see firstRun.
+	if len(args) == 0 {
+		os.Exit(firstRun())
+	}
 
 	// Management flags take a single token and never mix with a file path.
 	if len(args) == 1 && looksLikeFlag(args[0]) {
@@ -55,6 +64,41 @@ func main() {
 		ui.ShowError(err.Error())
 		os.Exit(1)
 	}
+}
+
+// firstRun handles a launch with no arguments — a double-click on the exe, the
+// Start-menu shortcut, or the app opened from the downloaded folder before
+// anything has been set up.
+//
+// It does two things in order. If the context-menu entry is not registered it
+// offers to add it, because this is very likely the first thing a new user does
+// and the right-click entry is what the app is *for*; someone who found the exe
+// and opened it should not have to also find a .bat file to discover that. The
+// offer is made once — once the verb is registered the question stops being
+// asked — and either answer leads to the second thing, which is the file
+// picker. A person who opened the app wants to read a photograph either way.
+func firstRun() int {
+	if !shellmenu.Registered() {
+		if ui.Confirm(installOffer) {
+			if code := doInstall(); code != 0 {
+				return code
+			}
+		}
+	}
+
+	path, err := ui.PickFile()
+	if err != nil {
+		ui.ShowError(err.Error())
+		return 2
+	}
+	if path == "" {
+		return 0 // Cancelled: a normal way to leave, not a failure.
+	}
+	if err := run(path); err != nil {
+		ui.ShowError(err.Error())
+		return 1
+	}
+	return 0
 }
 
 // run performs the read-format-present pipeline for a single JPEG path.
@@ -151,9 +195,11 @@ func openSettings(cfg contextexif.Config) error {
 func runFlag(flag string) int {
 	switch flag {
 	case "-install":
-		return doRegister(shellmenu.Install, "installed")
+		return doInstall()
 	case "-uninstall":
-		return doRegister(shellmenu.Uninstall, "removed")
+		return doUninstall(false)
+	case "-uninstall-quiet":
+		return doUninstall(true)
 	case "-version":
 		fmt.Println(version)
 		return 0
@@ -166,22 +212,109 @@ func runFlag(flag string) int {
 	}
 }
 
-// doRegister runs an Install/Uninstall action and reports the outcome through
-// the ui layer, so the result is visible on Windows too (under -H=windowsgui the
-// console verbs have no stdout — ui.Info/ui.ShowError are MessageBoxes there and
-// plain stdout/stderr in the dev fallback). The platform note (Linux/macOS
-// manual steps) is appended to the error message when present.
-func doRegister(action func() error, done string) int {
-	if err := action(); err != nil {
-		msg := err.Error()
-		if note := shellmenu.PlatformNote(); note != "" {
+// installOffer is the question firstRun asks. It names the menu entry the user
+// will be looking for afterwards, and answers the two things anyone is entitled
+// to ask before letting a downloaded program change their machine: what it
+// costs them (nothing, no admin) and how to undo it.
+const installOffer = `Add "` + shellmenu.Label + `" to the right-click menu for JPEG files?
+
+No administrator rights are needed, and you can remove it at any time from
+Settings > Apps > Installed apps.`
+
+// doInstall performs the whole installation, in the order the pieces depend on
+// each other: setup.Install copies the binary to its stable per-user home and
+// hands back that path, and every registration after it points there rather
+// than at the copy the user is running — which is very often inside the
+// unzipped download folder they are about to delete.
+func doInstall() int {
+	exe, err := setup.Install(version)
+	if err != nil {
+		return failWithNotes(err)
+	}
+	if err := shellmenu.InstallAt(exe); err != nil {
+		return failWithNotes(err)
+	}
+	ui.Info(fmt.Sprintf(`%s is installed.
+
+Right-click any JPEG and choose "%s".
+
+Installed to:
+%s
+
+To remove it: Settings > Apps > Installed apps > %[1]s.`,
+		setup.AppName, shellmenu.Label, filepath.Dir(exe)))
+	return 0
+}
+
+// doUninstall removes everything doInstall added, and reports what it could not.
+//
+// Both halves are attempted whatever the other does: a failure to delete a
+// Start-menu shortcut must not leave the context-menu verb behind, since a verb
+// pointing at a deleted exe is the one outcome worse than not uninstalling at
+// all. quiet backs QuietUninstallString, which promises the same work with no
+// dialogs — errors included, since a "quiet" uninstall that pops a message box
+// is exactly what the caller asked it not to do.
+//
+// setup.RemoveSelf is last and unconditional: when the exe being run is the
+// installed one, deleting it is a job for a process that outlives this one, and
+// it must not start counting down while a modal box is still open.
+func doUninstall(quiet bool) int {
+	var failures []string
+	if err := shellmenu.Uninstall(); err != nil {
+		failures = append(failures, err.Error())
+	}
+	if err := setup.Uninstall(); err != nil {
+		failures = append(failures, err.Error())
+	}
+
+	code := 0
+	switch {
+	case len(failures) > 0:
+		code = 1
+		if !quiet {
+			failWithNotes(errors.New(strings.Join(failures, "\n")))
+		}
+	case !quiet:
+		ui.Info(fmt.Sprintf(`%s has been removed.
+
+Your settings were left in place, in case you install it again:
+%s`, setup.AppName, settingsLocation()))
+	}
+
+	// After the last dialog, never before it.
+	if err := setup.RemoveSelf(); err != nil && !quiet {
+		ui.ShowError(err.Error())
+		code = 1
+	}
+	return code
+}
+
+// settingsLocation names the config file for the uninstall message, falling
+// back to the folder\'s conventional description if the path cannot be resolved
+// — the point of the sentence is "we did not throw your settings away", and it
+// still makes that point without an exact path.
+func settingsLocation() string {
+	path, err := contextexif.OverridePath()
+	if err != nil {
+		return "the contextexif folder in your application data"
+	}
+	return path
+}
+
+// failWithNotes reports a setup/registration failure, appending whatever the
+// platform has to say about doing the job by hand. Off Windows that note is the
+// entire useful content of the message — Install cannot work there, and the
+// note lists the per-desktop equivalents — which is why both are appended and
+// not just the error.
+func failWithNotes(err error) int {
+	msg := err.Error()
+	for _, note := range []string{setup.PlatformNote(), shellmenu.PlatformNote()} {
+		if note != "" {
 			msg += "\n\n" + note
 		}
-		ui.ShowError(msg)
-		return 1
 	}
-	ui.Info("Context menu " + done + ".")
-	return 0
+	ui.ShowError(msg)
+	return 1
 }
 
 // looksLikeFlag reports whether a token is an option rather than a file path.
@@ -218,8 +351,10 @@ func printHelp() {
 
 Usage:
   contextexif <file.jpg>   read metadata, show the editable window, copy to clipboard
-  contextexif %[1]sinstall     register the file-manager context-menu entry
-  contextexif %[1]suninstall   remove the context-menu entry
+  contextexif              with no arguments: choose a file, offering to install first
+  contextexif %[1]sinstall     install: copy the app into place, register the context-menu
+                           entry, and add the Start-menu and uninstall entries
+  contextexif %[1]suninstall   remove all of it (settings are kept)
   contextexif %[1]sversion     print version
   contextexif %[1]shelp        print this help
 

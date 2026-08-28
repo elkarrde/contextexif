@@ -23,5 +23,12 @@ Equivalents to add by hand (all scope to image/jpeg and run "contextexif <file>"
 // Install is unsupported off Windows; callers print PlatformNote for guidance.
 func Install() error { return ErrUnsupported }
 
+// InstallAt is unsupported off Windows.
+func InstallAt(string) error { return ErrUnsupported }
+
+// Registered reports false: with no registration mechanism there is nothing
+// registered, so the first-run offer to install never appears.
+func Registered() bool { return false }
+
 // Uninstall is unsupported off Windows.
 func Uninstall() error { return ErrUnsupported }

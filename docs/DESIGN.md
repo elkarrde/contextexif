@@ -1,6 +1,6 @@
 # contextexif — Design & Feature Spec
 
-Windows Explorer right-click action: read a JPEG's film-photography metadata, format it as a short emoji-labelled block, show it in an editable window, copy to clipboard. Single Go binary, no install beyond running `contextexif.exe -install` once.
+Windows Explorer right-click action: read a JPEG's film-photography metadata, format it as a short emoji-labelled block, show it in an editable window, copy to clipboard. Single Go binary that installs itself: `install.bat` (or a double-click, or `contextexif.exe -install`) copies it into place and registers everything. No installer, no admin.
 
 Status: **implemented (v1-complete, verified on Windows)**. This doc + `config.default.toml` remain the spec + rationale; see `STATUS.md` for the per-component build state. Registration and the editable window are both confirmed working on Windows (2026-07-08).
 
@@ -169,7 +169,28 @@ See `config.default.toml` in this folder for the concrete draft.
 - Registered only under `.jpg` / `.jpeg` via `HKCU\Software\Classes\SystemFileAssociations\<ext>\shell\<verb>\command` — per-user, no admin needed, and this alone satisfies "does nothing on other file types" since the verb won't appear at all.
 - `MultiSelectModel = Document` on the verb key → Explorer invokes the exe **once** with all selected paths as separate argv entries, rather than once-per-file. App checks `len(os.Args) != 2` → shows an error dialog ("Select exactly one JPEG.") and exits. This is what gives you "throws an error message on a selection" rather than silently firing N times.
 - `-H=windowsgui` link flag → no console flash.
-- Same binary handles `-install` / `-uninstall` for the registry keys, so it's still one file end to end.
+- Same binary handles `-install` / `-uninstall`, so it's still one file end to end.
+
+### Installing (0.8.0)
+
+`-install` is not just the registry keys. In order:
+
+1. **Copy the running exe to `%LOCALAPPDATA%\Programs\ContextEXIF`.** This is the load-bearing step and the reason the rest is safe. Registration used to point at whatever path the exe sat at, which was fine while that path was the user's own choice — but an Uninstall button in Settings implies a path that outlives the folder somebody unzipped into and will delete. `%LOCALAPPDATA%\Programs` is the per-user install convention. Everything below points at the copy, never at `os.Executable()`.
+2. **The context-menu keys**, via `shellmenu.InstallAt(<installed exe>)`.
+3. **A per-user uninstall entry** at `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ContextEXIF`. The HKLM twin is the one that needs admin; Settings → Apps reads both. `DisplayName` and `UninstallString` are the only values Windows requires; the rest (version, publisher, icon, size, install location, `NoModify`/`NoRepair`) is what separates an app from a leftover. `QuietUninstallString` is a *separate verb* (`-uninstall-quiet`) rather than a flag, because the flag dispatch takes one token.
+4. **A Start-menu folder** with `ContextEXIF` and `Uninstall ContextEXIF`. A `.lnk` has no Win32 call behind it — it is `CLSID_ShellLink` configured through `IShellLinkW` and written through `IPersistFile::Save`.
+
+Three Windows facts shape the code:
+
+- A running `.exe` cannot be overwritten or deleted, **but it can be renamed**. Upgrading in place renames the old copy aside first, so `-install` works while a window is open.
+- Which is why `-uninstall` cannot always finish. When the *installed* exe is the one uninstalling — what both the Settings button and the Start-menu shortcut do — the directory delete is handed to a detached `cmd.exe` (`setup.RemoveSelf`), called after the last dialog, since its wait races whatever is still on screen. The wait is `ping`, not `timeout`: `timeout` reads the console and a `-H=windowsgui` process has none.
+- The user's `config.toml` is deliberately **kept**. It is the one thing here they wrote themselves.
+
+### The bare launch
+
+A launch with no arguments is not Explorer — it is a double-click on the exe, or the Start-menu shortcut. Two steps: if the verb is not registered, offer once to install (and stop offering once it is); then, either way, open the standard Open dialog scoped to JPEGs.
+
+Before 0.8.0 this was an argv error, which meant the only way in for someone who does not open a command prompt was finding a `.bat` file. The `.bat` files still ship — `install.bat` and `uninstall.bat`, one `start` line each — but they contain **no logic**: every step lives in the binary. That is what keeps the `.bat`, the first-run offer and the Settings → Apps entry from ever disagreeing about what "installed" means.
 
 ---
 

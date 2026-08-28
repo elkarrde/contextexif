@@ -24,6 +24,85 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-08-28
+
+The app installs itself. Until now "installing" meant finding a command prompt
+and typing `contextexif.exe -install`, which is a reasonable thing to ask of the
+person who wrote it and of nobody else. 0.8.0 makes it something Windows knows
+about: a copy of the binary in a stable place, an entry in Settings → Apps with
+a working Uninstall button, a Start-menu folder, and a first launch that offers
+to do all of it.
+
+### Added
+
+- **`-install` installs the app rather than just registering a verb.** It copies
+  the running binary to `%LOCALAPPDATA%\Programs\ContextEXIF` and points the
+  context-menu entry, the shortcuts and the uninstall command at *that* copy.
+
+  This is the change everything else here rests on. The old registration wrote
+  whatever path the exe happened to sit at, which was fine while that path was
+  the user's own choice — but the moment Windows offers an Uninstall button, the
+  path has to outlive the download folder somebody unzipped into and will delete
+  next week. A verb pointing at a deleted exe is a worse outcome than no verb.
+  `%LOCALAPPDATA%\Programs` is where per-user installs go by convention, so the
+  downloaded zip is now genuinely disposable. Re-running `-install` is an upgrade
+  in place — including while an older copy is still open, since a running `.exe`
+  on Windows cannot be overwritten but can be renamed out of the way.
+
+- **An uninstall entry in Settings → Apps**, under `HKCU\…\CurrentVersion\Uninstall`
+  — the per-user half of that list, so still no installer and no admin. It
+  carries the name, version, publisher, size, install location and icon, and both
+  an `UninstallString` and a `QuietUninstallString`; `NoModify`/`NoRepair`
+  suppress the two buttons there is nothing behind.
+
+- **A Start-menu folder** holding `ContextEXIF` (which opens the file chooser)
+  and `Uninstall ContextEXIF`. A `.lnk` has no Win32 call behind it — it is a COM
+  object written through `IShellLink` and `IPersistFile` — which is
+  `internal/setup/shortcut_windows.go` and the reason that file exists at all.
+
+- **Double-clicking the exe now does something.** It used to be an argv error:
+  the app required exactly one path and a bare launch had none. It now offers,
+  once, to add itself to the right-click menu — and then opens the standard Open
+  dialog, because someone who opened the app wants to read a photograph either
+  way. The offer stops being made as soon as the verb is registered, and either
+  answer leads to the chooser.
+
+  This is the whole point of the release. Someone who has never opened a command
+  prompt can now unzip, double-click, say Yes, and have the feature the app
+  exists for — without having to discover that a `.bat` file is the way in.
+
+- **`-uninstall` removes all of it**: the verb, the Start-menu folder, the
+  Settings entry and the installed binary. The user's `config.toml` is
+  deliberately kept, and the message says so. When Windows runs the *installed*
+  exe to uninstall itself — which both the Settings button and the Start-menu
+  shortcut do — the last step is handed to a detached `cmd.exe` that waits for
+  this process to exit, since a running image cannot delete itself.
+
+- **`-uninstall-quiet`**, the verb behind `QuietUninstallString`: the same work
+  with no dialogs, including on failure. It is a separate verb rather than a flag
+  because the flag dispatch takes a single token.
+
+- **A release zip** — `./package.sh` builds `contextexif-<version>-windows-amd64.zip`
+  holding the exe, `install.bat`, `uninstall.bat`, a `README.txt` written for
+  whoever unzipped it, and the licence. The two `.bat` files are one `start` line
+  each and contain no logic: every step of the install lives in the binary, which
+  is what keeps the `.bat`, the first-run offer and the Settings entry from ever
+  disagreeing about what "installed" means.
+
+- Sixteen `wine-check.sh` checks (54 now), in two places: the bare-launch flow
+  (offer → confirmation → chooser, that a cancelled chooser exits 0, that the
+  offer registers the verb, and that it is not asked a second time) and a new
+  section 8 covering the installed copy, that the verb command names it, both
+  `.lnk` files (verified by their shell-link header, so a truncated shortcut
+  cannot pass), the uninstall entry's required values, and that uninstalling
+  removes every one of them while keeping the settings file.
+
+### Changed
+
+- `shellmenu.Install` gained `InstallAt(exe)` — registration at a given path
+  rather than at `os.Executable()` — and `Registered()`, which is what the
+  first-run offer asks before offering.
+
 ## [0.7.1] — 2026-08-27
 
 Two small things about *reading* the window rather than using it — the emoji

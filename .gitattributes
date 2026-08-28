@@ -1,0 +1,7 @@
+# The Windows-facing text in packaging/ ships in a zip that is unpacked on
+# Windows and read in Notepad or run by cmd.exe. Both want CRLF: a .bat with
+# bare LF endings is a known source of odd cmd behaviour, and a README with
+# them renders as one long line in older Notepad. Keep them CRLF in the working
+# tree on every platform, so what is committed is what is shipped.
+packaging/*.bat text eol=crlf
+packaging/*.txt text eol=crlf

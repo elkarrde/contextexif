@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status: v1-complete and verified on Windows
 
-The Go project builds for both host and Windows and is **v1-complete and verified on Windows**: the **parse/format core**, the **HKCU context-menu registration**, and the **Win32 editable window + clipboard** are all implemented behind the build-tag split, and both the registration and the editable window are confirmed working on a real Windows box (2026-07-08). See `STATUS.md` for the per-component breakdown. The numeric EXIF fallbacks (`resolveExifFallback` + `internal/meta/exifnum.go`), the HKCU registration (`internal/shellmenu/register_windows.go` + `keys.go`), and the window (`internal/ui/present_windows.go` + `win32_windows.go`) are all implemented. The window is captioned `<file> · ContextEXIF`, shows one row per rendered line (include checkbox + editable line, greyed out when unchecked, each with a tooltip naming its section), plus a hidden row per *unset* section that **Show unset** reveals, and carries a bottom-left `ContextEXIF <version> · Press Esc to exit.`. **0.7.1 is verified on the Windows box** (2026-08-28), and with it 0.7.0 — the bottom bar, the grey rows, the tooltips and the Notepad hand-off all confirmed under a real theme and a real Explorer launch.
+The Go project builds for both host and Windows and is **v1-complete and verified on Windows**: the **parse/format core**, the **HKCU context-menu registration**, and the **Win32 editable window + clipboard** are all implemented behind the build-tag split, and both the registration and the editable window are confirmed working on a real Windows box (2026-07-08). See `STATUS.md` for the per-component breakdown. The numeric EXIF fallbacks (`resolveExifFallback` + `internal/meta/exifnum.go`), the HKCU registration (`internal/shellmenu/register_windows.go` + `keys.go`), and the window (`internal/ui/present_windows.go` + `win32_windows.go`) are all implemented. The window is captioned `<file> · ContextEXIF`, shows one row per rendered line (include checkbox + editable line, greyed out when unchecked, each with a tooltip naming its section), plus a hidden row per *unset* section that **Show unset** reveals, and carries a bottom-left `ContextEXIF <version> · Press Esc to exit.`. **0.7.1 is verified on the Windows box** (2026-08-28), and with it 0.7.0 — the bottom bar, the grey rows, the tooltips and the Notepad hand-off all confirmed under a real theme and a real Explorer launch. **0.8.0 adds the self-install** (`internal/setup`): `-install` copies the binary to `%LOCALAPPDATA%\Programs\ContextEXIF`, writes a per-user Settings → Apps entry and a Start-menu folder, and points every registration at that copy; a bare double-click offers to do all of it and then opens a file chooser. Verified under Wine (54 checks), **not yet on the Windows box**.
 
 The design intent lives in the handoff docs under `docs/` — read them before changing behavior, as they cross-reference each other:
 
@@ -24,7 +24,7 @@ A single Go binary for **Windows only**: a right-click Explorer context-menu act
 
 End-to-end flow: Explorer invokes the exe with one JPEG path → parse metadata → render sections per config → show editable window (copies to clipboard **on open**, every line checked; each line has a checkbox that includes/excludes it — a toggle re-copies immediately — and an edit box for optional tweaks; "Copy" re-copies the checked, edited text). Nothing is ever written back to the image file.
 
-The same binary self-registers: `-install` / `-uninstall` write the `HKCU` registry keys. No installer, no admin.
+The same binary installs itself: `-install` copies it to `%LOCALAPPDATA%\Programs\ContextEXIF`, writes the `HKCU` context-menu keys pointing at *that* copy, adds a per-user uninstall entry (Settings → Apps) and a Start-menu folder; `-uninstall` removes all of it and keeps the user's config. No installer, no admin. A launch with **no arguments** is a double-click rather than an Explorer invocation: it offers, once, to install, then opens a JPEG file chooser. `./package.sh` assembles the release zip — the exe, two one-line `.bat` wrappers, a plain-text README and the licence.
 
 ## Architecture that spans multiple files
 
@@ -94,8 +94,18 @@ internal/render/             config-driven section renderer (pure; missing-value
                              that is what the window's "Show unset" rows are built from; Block() is
                              Lines() minus those, so the two cannot disagree
 internal/shellmenu/          context-menu registration — keys.go (pure HKCU path/value builders, tested),
-                             register_windows.go (real registry writes) / register_other.go (per-file-manager note)
-wine-check.sh                runs the shipped .exe under Wine on Linux: window, clipboard, argv, HKCU keys
+                             register_windows.go (real registry writes; InstallAt registers a *given*
+                             path, Registered answers the first-run offer) / register_other.go (note)
+internal/setup/              the app installing itself — setup.go (pure: uninstall-key path and values,
+                             quoting, EstimatedSize, shortcut names; tested), setup_windows.go (copy the
+                             exe into %LOCALAPPDATA%\Programs, write the Settings→Apps entry and the
+                             Start-menu folder, Uninstall + RemoveSelf), shortcut_windows.go (.lnk via
+                             IShellLink + IPersistFile COM), setup_other.go (ErrUnsupported)
+packaging/                   what ships in the zip beside the exe: install.bat, uninstall.bat (one
+                             `start` line each, no logic) and README.txt — CRLF via .gitattributes
+package.sh                   builds the .exe and assembles dist/contextexif-<ver>-windows-amd64.zip
+wine-check.sh                runs the shipped .exe under Wine on Linux: window, clipboard, argv, HKCU
+                             keys, and the installed app (copy, shortcuts, uninstall entry)
 fixture_test.go              end-to-end: testdata JPEG -> Resolve -> Block, vs .golden (go test . -update)
 testdata/                    committed fixtures: real metadata, no photograph; make_fixtures.go regenerates
                              (testdata/originals/ is a gitignored staging area for full-size source photos)
@@ -112,10 +122,15 @@ GOPROXY=off go test . -update         # refresh testdata/*.golden after an inten
 GOPROXY=off go run testdata/make_fixtures.go   # regenerate the fixture JPEGs (needs ../masterdata, and testdata/originals for the -local ones)
 go vet ./...
 GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o contextexif.exe ./cmd/contextexif   # the shipped binary; -H=windowsgui = no console flash
-./wine-check.sh                       # run the shipped .exe under Wine (38 checks); --setup assembles the Wine tree
+./wine-check.sh                       # run the shipped .exe under Wine (54 checks); --setup assembles the Wine tree
 ```
 
 **The Windows half is testable on Linux — use it before asking for a Windows round trip.** `wine-check.sh` runs the real `.exe` under Wine and asserts the window, clipboard, argv, and HKCU-registration contracts that `go test` cannot reach; it also diffs the copied block against the host build's output, so the two builds of the shared core cannot drift. It needs Wine **>= 9** (Go 1.21+ requires `ProcessPrng` from `bcryptprimitives.dll`; older Wine panics in `runtime.osinit()` before `main`, which looks like an app crash but is not), plus `xdotool`, `xclip`, and an X display. It does **not** prove Explorer honours the keys — only that they are correct; that one check still needs the Windows box.
+
+Three things to know before touching the install, all of them Windows facts rather than choices:
+- **The copy is what makes an uninstall entry safe.** Registering the verb at whatever path the exe sits at was fine until Windows started offering an Uninstall button; that button implies a path outliving the folder the user unzipped into. So `setup.Install` copies first and returns the installed path, and `shellmenu.InstallAt` (not `Install`) registers *that*. Anything new that records a path — a shortcut, a registry value — takes it from the same return, never from `os.Executable()`.
+- **A running `.exe` cannot be overwritten or deleted, but it can be renamed.** That is why an upgrade renames the old copy to `.old` before writing (so `-install` works while a window is open), and why `-uninstall` cannot finish its own removal: when the *installed* exe is the one uninstalling — which both the Settings button and the Start-menu shortcut do — the directory delete goes to a detached `cmd.exe` (`RemoveSelf`), called after the last dialog and never before it, since the wait is racing whatever is still on screen. The wait is `ping`, not `timeout`: `timeout` reads the console, and a `-H=windowsgui` process has none.
+- **A `.lnk` has no Win32 call behind it.** It is a COM object — `CLSID_ShellLink` configured through `IShellLinkW`, written through `IPersistFile::Save` — which is all `shortcut_windows.go` is. The vtable field order *is* the interface (they are indexes into a function table), so a missing entry calls the wrong method rather than failing to compile; keep them complete and in header order. `runtime.LockOSThread` is not optional: a COM apartment belongs to a thread.
 
 Two behaviours to know before touching the window or the script, both learned the hard way:
 - The bottom bar holds the version label and a grey hint (left) and three buttons (right): **Show unset**, **Settings**, **Copy**. The two labels read as one sentence — `ContextEXIF 0.7.1 · Press Esc to exit.` — and are *measured* (`textWidth`, filling `verW`/`hintW` in `measureFooter`) rather than given fixed column widths, which is what closed the gap that sat in the middle of the pair through 0.7.0. `Settings` calls the `func() error` `cmd` passes into `ui.Present` — `ui` knows nothing about the config beyond `settings_editor` — which seeds `config.toml` and opens it in Notepad (**not** the `.toml` association: on a stock Windows that is the app picker, not an editor); a failure there becomes a MessageBox naming the file's path, so the action always tells the user something. `wine-check.sh` clicks Copy at `(W-53, H-22)`, Settings at `(W-151, H-22)` and Show unset at `(W-249, H-22)` — one button-width plus `btnGap` apart.

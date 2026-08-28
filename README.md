@@ -40,24 +40,45 @@ The block is meant to be pasted straight into a caption, post, or notes field.
 
 ## Install
 
-No installer, no admin rights — the binary registers itself per-user under
-`HKCU`:
+Download `contextexif-0.8.0-windows-amd64.zip`, unzip it, and double-click
+**install.bat**.
+
+That copies the app into your own user folder, adds the **Copy image metadata**
+entry to the right-click menu for `.jpg`/`.jpeg` files only, and puts ContextEXIF
+in the Start menu and in Settings → Apps. Everything is per-user — `HKCU` and
+`%LOCALAPPDATA%` — so there is no installer and no admin rights. Once it has run
+you can delete the unzipped folder: the app is installed to
+`%LOCALAPPDATA%\Programs\ContextEXIF`, not left where you unzipped it.
+
+If you would rather not run a `.bat` file, double-click `contextexif.exe`
+instead. The first time it opens it asks whether to add the right-click entry,
+and then lets you choose a photograph. Both do the same thing — the `.bat` is a
+one-line wrapper around the exe's own `-install`.
+
+### Uninstalling
+
+Any one of:
+
+- Start menu → **ContextEXIF** → **Uninstall ContextEXIF**
+- Settings → Apps → Installed apps → **ContextEXIF** → Uninstall
+- `uninstall.bat`, if you still have the unzipped folder
+
+Your `config.toml` is kept, in `%APPDATA%\contextexif`, in case you install
+again.
+
+### From a command line
 
 ```
-contextexif.exe -install
-```
-
-This adds the **Copy image metadata** verb to `.jpg`/`.jpeg` files only. To
-remove it:
-
-```
-contextexif.exe -uninstall
+contextexif.exe -install     install and register
+contextexif.exe -uninstall   remove it all (settings are kept)
+contextexif.exe -version     print the version
+contextexif.exe -help        print usage
 ```
 
 Flags are accepted in every style (`-install`, `--install`, `/install`).
-`contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.7.1.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.8.0.exe`, and
+`./package.sh` assembles the release zip from it.
 
 ## Metadata sources
 

@@ -198,6 +198,26 @@ func ShowError(msg string) { messageBox(msg, appName, mbIconError|mbOK) }
 // — again, the only visible channel under -H=windowsgui).
 func Info(msg string) { messageBox(msg, appName, mbIconInfo|mbOK) }
 
+// Confirm asks a yes/no question and reports whether the answer was yes. It
+// backs the one question the app asks unprompted — the offer, on a bare
+// double-click of an unregistered exe, to add itself to the right-click menu —
+// so the default is deliberately the safe one: anything other than a deliberate
+// Yes (including a box that could not be shown at all) is No.
+func Confirm(msg string) bool {
+	return messageBoxResult(msg, appName, mbIconQuestion|mbYesNo|mbDefButton1) == idYes
+}
+
+// PickFile shows the standard Open dialog scoped to JPEGs and returns the chosen
+// path. An empty path with a nil error means the user cancelled, which is a
+// normal way to leave the dialog and not a failure to report.
+//
+// This is what a double-click on the exe leads to. Launched from Explorer's
+// context menu the app is handed a path and never comes here; launched on its
+// own it has to ask, and asking with the OS file chooser is both the least
+// surprising thing and the only one that reaches files the app has no other way
+// of knowing about.
+func PickFile() (string, error) { return pickFile("Choose a JPEG — " + appName), nil }
+
 // registerWindowClass registers the top-level window class once per process.
 func registerWindowClass() error {
 	cursor, _, _ := procLoadCursorW.Call(0, idcArrow)

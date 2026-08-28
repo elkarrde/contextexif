@@ -30,6 +30,7 @@ var (
 	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
 	shell32  = windows.NewLazySystemDLL("shell32.dll")
 	comctl32 = windows.NewLazySystemDLL("comctl32.dll")
+	comdlg32 = windows.NewLazySystemDLL("comdlg32.dll")
 
 	procRegisterClassExW     = user32.NewProc("RegisterClassExW")
 	procCreateWindowExW      = user32.NewProc("CreateWindowExW")
@@ -81,8 +82,10 @@ var (
 	procInitCommonControls = comctl32.NewProc("InitCommonControls")
 
 	procShellExecuteW = shell32.NewProc("ShellExecuteW")
-	procSetBkColor    = gdi32.NewProc("SetBkColor")
-	procSetTextColor  = gdi32.NewProc("SetTextColor")
+
+	procGetOpenFileNameW = comdlg32.NewProc("GetOpenFileNameW")
+	procSetBkColor       = gdi32.NewProc("SetBkColor")
+	procSetTextColor     = gdi32.NewProc("SetTextColor")
 )
 
 // Win32 constants (only those used here).
@@ -171,9 +174,25 @@ const (
 	smCxScreen      = 0
 	smCyScreen      = 1
 
-	mbOK        = 0x0000
-	mbIconError = 0x0010
-	mbIconInfo  = 0x0040
+	mbOK           = 0x0000
+	mbIconError    = 0x0010
+	mbIconQuestion = 0x0020
+	mbIconInfo     = 0x0040
+	mbYesNo        = 0x0004
+	mbDefButton1   = 0x0000
+	idYes          = 6
+
+	// GetOpenFileName flags. FILEMUSTEXIST/PATHMUSTEXIST keep the dialog from
+	// returning something we would only fail to open; EXPLORER asks for the
+	// modern dialog rather than the Windows 3.1 one; HIDEREADONLY drops a
+	// checkbox that means nothing here; NOCHANGEDIR stops the dialog moving
+	// the process working directory, which would otherwise be a surprise for
+	// anything relative that runs afterwards.
+	ofnFileMustExist = 0x00001000
+	ofnPathMustExist = 0x00000800
+	ofnExplorer      = 0x00080000
+	ofnHideReadOnly  = 0x00000004
+	ofnNoChangeDir   = 0x00000008
 
 	// Child-control identifiers, delivered in WM_COMMAND's low word. The row
 	// controls take a block each, indexed by line: idCheckBase+i is the i-th
@@ -268,12 +287,96 @@ func loWord(v uintptr) uint16 { return uint16(v & 0xFFFF) }
 
 // messageBox shows a modal MessageBox via the x/sys/windows wrapper.
 func messageBox(text, caption string, flags uint32) {
+	_ = messageBoxResult(text, caption, flags)
+}
+
+// messageBoxResult is messageBox for the boxes with more than one button: it
+// returns the ID of the one pressed (idYes and friends), or 0 if the box could
+// not be shown — which callers must read as "the user did not say yes", since
+// a dialog nobody saw cannot have been agreed to.
+func messageBoxResult(text, caption string, flags uint32) int32 {
 	t, err := windows.UTF16PtrFromString(text)
 	if err != nil {
-		return
+		return 0
 	}
 	c := mustUTF16Ptr(caption)
-	_, _ = windows.MessageBox(0, t, c, flags)
+	id, err := windows.MessageBox(0, t, c, flags)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+// openFileNameW is OPENFILENAMEW. The field order and types are the struct's
+// binary layout — Win32 reads it by offset — and the padding C inserts between
+// a DWORD and the pointer after it is exactly what Go inserts too, which is why
+// lStructSize can be unsafe.Sizeof and not a hand-counted number.
+type openFileNameW struct {
+	lStructSize       uint32
+	hwndOwner         windows.HWND
+	hInstance         windows.Handle
+	lpstrFilter       *uint16
+	lpstrCustomFilter *uint16
+	nMaxCustFilter    uint32
+	nFilterIndex      uint32
+	lpstrFile         *uint16
+	nMaxFile          uint32
+	lpstrFileTitle    *uint16
+	nMaxFileTitle     uint32
+	lpstrInitialDir   *uint16
+	lpstrTitle        *uint16
+	flags             uint32
+	nFileOffset       uint16
+	nFileExtension    uint16
+	lpstrDefExt       *uint16
+	lCustData         uintptr
+	lpfnHook          uintptr
+	lpTemplateName    *uint16
+	pvReserved        uintptr
+	dwReserved        uint32
+	flagsEx           uint32
+}
+
+// filterList builds the NUL-separated, double-NUL-terminated string
+// GetOpenFileName wants for its file-type dropdown: label, pattern, label,
+// pattern, .... It cannot be a Go string converted in the usual way, because
+// UTF16PtrFromString rejects the interior NULs that are the format's whole
+// structure.
+func filterList(parts ...string) []uint16 {
+	var out []uint16
+	for _, part := range parts {
+		encoded, err := windows.UTF16FromString(part)
+		if err != nil {
+			continue
+		}
+		out = append(out, encoded...) // UTF16FromString already NUL-terminates
+	}
+	return append(out, 0)
+}
+
+// pickFile shows the standard "Open" dialog scoped to JPEGs and returns the
+// chosen path, or "" if the user cancelled. A cancelled dialog is not an error:
+// it is the answer "never mind", and the caller exits quietly on it.
+func pickFile(title string) string {
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	filter := filterList("JPEG images", "*.jpg;*.jpeg", "All files", "*.*")
+
+	ofn := openFileNameW{
+		lpstrFilter:  &filter[0],
+		nFilterIndex: 1,
+		lpstrFile:    &buf[0],
+		nMaxFile:     uint32(len(buf)),
+		lpstrTitle:   mustUTF16Ptr(title),
+		flags:        ofnFileMustExist | ofnPathMustExist | ofnExplorer | ofnHideReadOnly | ofnNoChangeDir,
+	}
+	ofn.lStructSize = uint32(unsafe.Sizeof(ofn))
+
+	ok, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+	runtime.KeepAlive(filter)
+	if ok == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(buf)
 }
 
 // OpenInEditor opens the settings file in editor, or in Notepad when editor is

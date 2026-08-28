@@ -1,0 +1,77 @@
+ContextEXIF
+===========
+
+Right-click a photograph, get its film metadata on the clipboard.
+
+ContextEXIF reads the camera, film, developer, lens, scanner and location
+details recorded in a JPEG and formats them as a short block of emoji-labelled
+lines, ready to paste into a caption:
+
+    Kodak Portra 400 . 35mm
+    Pentax MX
+    SMC Pentax-M 50mm f/1.7
+    1/125 . f/8 . 400
+    Rodinal 1+50 . 20C . 11 min
+    Plustek OpticFilm 8200i
+    (c) Your Name
+
+Nothing is ever written back to the photograph.
+
+
+Installing
+----------
+
+Double-click install.bat.
+
+That copies the app into your own user folder, adds "Copy image metadata" to
+the right-click menu for .jpg and .jpeg files, and puts ContextEXIF in the
+Start menu and in Settings > Apps. It needs no administrator rights and
+touches nothing outside your user account.
+
+If you would rather not run a .bat file, double-click contextexif.exe instead:
+the first time it opens it asks whether to add the right-click entry, and then
+lets you choose a photograph.
+
+Once it is installed you can delete this folder.
+
+
+Using it
+--------
+
+Right-click any JPEG in Explorer and choose "Copy image metadata".
+
+A small window opens with one line per section. The block is already on your
+clipboard - if the default is what you wanted, press Esc and paste.
+
+Otherwise:
+  - untick a line to leave it out (the clipboard updates as you do)
+  - edit any line to correct or add to it
+  - "Show unset" reveals the sections this photograph had nothing for, so you
+    can type in a lab or a place name that was never recorded
+  - "Copy" copies the current, edited selection
+  - "Settings" opens the configuration file, which controls the sections,
+    their emoji, their order and the name on the copyright line
+
+Hover any line to see which section it is.
+
+
+Uninstalling
+------------
+
+Any one of:
+  - Start menu > ContextEXIF > Uninstall ContextEXIF
+  - Settings > Apps > Installed apps > ContextEXIF > Uninstall
+  - uninstall.bat, if you still have this folder
+
+Your settings file is kept, in %APPDATA%\contextexif, in case you install
+again. Delete that folder by hand if you want it gone.
+
+
+About
+-----
+
+ContextEXIF is free software under the MPL-2.0 - see LICENSE.
+Source, issues and newer versions: https://codeberg.org/elkarrde/contextexif
+
+It reads the metadata written by ExifNotes and by the iso3200 roll CLI, and
+falls back to standard EXIF tags for the fields a camera records itself.
