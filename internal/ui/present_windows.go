@@ -56,6 +56,7 @@ var (
 	unsetHwnd    windows.HWND
 	verHwnd      windows.HWND
 	hintHwnd     windows.HWND
+	tipHwnd      windows.HWND // the one tooltip control every row registers with
 	guiFont      uintptr
 	windowBrush  uintptr // COLOR_WINDOW brush, answered to WM_CTLCOLOR*
 	rows         []row   // one per line of the request, in render order
@@ -66,19 +67,20 @@ var (
 	titleTextPtr  *uint16 // "<file> · ContextEXIF" caption, set before window creation
 	footerTextPtr *uint16 // "ContextEXIF <version>" label, set before window creation
 
-	classNamePtr  = mustUTF16Ptr("contextexifWindow")
-	editClassPtr  = mustUTF16Ptr("EDIT")
-	buttonClass   = mustUTF16Ptr("BUTTON")
-	staticClass   = mustUTF16Ptr("STATIC")
-	copyLabelPtr  = mustUTF16Ptr("Copy")
-	settingsLabel = mustUTF16Ptr("Settings")
-	showUnsetPtr  = mustUTF16Ptr("Show unset")
-	hideUnsetPtr  = mustUTF16Ptr("Hide unset")
-	hintTextPtr   = mustUTF16Ptr("Esc to close")
-	verbOpenPtr   = mustUTF16Ptr("open")
-	notepadPtr    = mustUTF16Ptr("notepad.exe")
-	emptyTextPtr  = mustUTF16Ptr("")
-	wndProcCallbk = windows.NewCallback(wndProc)
+	classNamePtr    = mustUTF16Ptr("contextexifWindow")
+	editClassPtr    = mustUTF16Ptr("EDIT")
+	buttonClass     = mustUTF16Ptr("BUTTON")
+	staticClass     = mustUTF16Ptr("STATIC")
+	tooltipClassPtr = mustUTF16Ptr("tooltips_class32")
+	copyLabelPtr    = mustUTF16Ptr("Copy")
+	settingsLabel   = mustUTF16Ptr("Settings")
+	showUnsetPtr    = mustUTF16Ptr("Show unset")
+	hideUnsetPtr    = mustUTF16Ptr("Hide unset")
+	hintTextPtr     = mustUTF16Ptr(hintText)
+	verbOpenPtr     = mustUTF16Ptr("open")
+	notepadPtr      = mustUTF16Ptr("notepad.exe")
+	emptyTextPtr    = mustUTF16Ptr("")
+	wndProcCallbk   = windows.NewCallback(wndProc)
 )
 
 // row is one line: the include checkbox, the edit holding the text, and — for a
@@ -89,11 +91,22 @@ type row struct {
 	edit        windows.HWND
 	unset       bool
 	placeholder string
+
+	// tip is the row's tooltip text, held here because the tooltip control
+	// keeps the pointer it is handed rather than a copy of the string: the
+	// buffer has to outlive the TTM_ADDTOOL call, and the row is what does.
+	tip *uint16
 }
 
 // appName is the display spelling of the product, used in the window caption,
 // the version label, and the MessageBox captions.
 const appName = "ContextEXIF"
+
+// hintText is the bottom-left note beside the version. It leads with the middle
+// dot rather than sitting in a column of its own, so the bottom-left reads as
+// one sentence — "ContextEXIF 0.7.1 · Press Esc to exit." — separated the same
+// way the caption separates the file name from the app name.
+const hintText = "· Press Esc to exit."
 
 // Window geometry. The rows stack from the top; the version label, the Esc
 // hint and the buttons share the bottom bar. layoutChildren is the single owner
@@ -102,18 +115,29 @@ const appName = "ContextEXIF"
 // button-width plus btnGap further left — wine-check.sh derives its clicks from
 // that.
 const (
-	margin   = 8  // window edge padding, also the gap above the bottom bar
-	rowH     = 24 // height of one checkbox+edit row
-	rowGap   = 4  // vertical space between rows
-	checkW   = 20 // checkbox column width (glyph only, no label)
-	checkGap = 4  // space between the checkbox and its edit
-	btnW     = 90
-	btnH     = 28
-	btnGap   = 8   // between the bottom-bar buttons
-	verW     = 130 // version label width in the bottom bar
-	hintW    = 110 // "Esc to close" width, beside the version label
-	winW     = 620 // default (and minimum) window width
+	margin    = 8  // window edge padding, also the gap above the bottom bar
+	rowH      = 24 // height of one checkbox+edit row
+	rowGap    = 4  // vertical space between rows
+	checkW    = 20 // checkbox column width (glyph only, no label)
+	checkGap  = 4  // space between the checkbox and its edit
+	btnW      = 90
+	btnH      = 28
+	btnGap    = 8   // between the bottom-bar buttons
+	footerGap = 4   // between the version label and the hint beside it
+	winW      = 620 // default (and minimum) window width
+
+	// Fallback widths for the two bottom-bar labels, used only when the text
+	// cannot be measured (see footerWidths). Generous rather than exact: an
+	// over-wide static clips nothing, it just spaces the hint further out.
+	defaultVerW  = 130
+	defaultHintW = 130
 )
+
+// Measured widths of the two bottom-bar labels, filled once in onCreate. They
+// are measured rather than fixed because the pair reads as a single sentence:
+// a column wide enough for the longest version string anyone might reach would
+// leave a gap in the middle of it.
+var verW, hintW int32 = defaultVerW, defaultHintW
 
 // Present shows the editable window, one row per line, and copies the checked
 // lines to the clipboard on open when req.CopyOnOpen is set. It returns after
@@ -315,6 +339,9 @@ func onCreate(hwnd windows.HWND) {
 	font, _, _ := procGetStockObject.Call(defaultGUIFont)
 	guiFont = font
 
+	// Before the rows: each registers its tooltip as it is built.
+	tipHwnd = createTooltip(hwnd)
+
 	rows = make([]row, 0, len(req.Lines))
 	for i, line := range req.Lines {
 		rows = append(rows, createRow(hwnd, i, line))
@@ -336,6 +363,7 @@ func onCreate(hwnd windows.HWND) {
 	// opposite them.
 	verHwnd = createStatic(hwnd, footerTextPtr, idVer)
 	hintHwnd = createStatic(hwnd, hintTextPtr, idHint)
+	measureFooter(hwnd)
 
 	layoutChildren(hwnd)
 }
@@ -366,6 +394,20 @@ func createStatic(hwnd windows.HWND, text *uint16, id uintptr) windows.HWND {
 	)
 	procSendMessageW.Call(h, wmSetFont, guiFont, 1)
 	return windows.HWND(h)
+}
+
+// measureFooter sizes the two bottom-bar labels to their own text, so the hint
+// sits directly after the version rather than at a fixed column — the two are
+// one sentence, and a gap in the middle of it was what "Esc to close" looked
+// like through 0.7.0. An unmeasurable string keeps the fallback width.
+func measureFooter(hwnd windows.HWND) {
+	verW, hintW = defaultVerW, defaultHintW
+	if w := textWidth(hwnd, appName+" "+req.Version); w > 0 {
+		verW = w
+	}
+	if w := textWidth(hwnd, hintText); w > 0 {
+		hintW = w
+	}
 }
 
 // createRow builds the i-th line's include checkbox and its single-line edit.
@@ -404,6 +446,17 @@ func createRow(hwnd windows.HWND, i int, line Line) row {
 	r := row{check: windows.HWND(check), edit: windows.HWND(edit), unset: line.Unset}
 	if line.Unset {
 		r.placeholder = line.Text
+	}
+
+	// The section's name in plain words, on both halves of the row, so hovering
+	// anywhere along it answers "what is 🔬?" — and, on a revealed unset row,
+	// "what is this empty box for?", which is the harder question of the two.
+	if line.Tooltip != "" {
+		if tip, err := windows.UTF16PtrFromString(line.Tooltip); err == nil {
+			r.tip = tip
+			addTooltip(tipHwnd, hwnd, r.check, tip)
+			addTooltip(tipHwnd, hwnd, r.edit, tip)
+		}
 	}
 	return r
 }
@@ -518,7 +571,7 @@ func layoutChildren(hwnd windows.HWND) {
 
 	barY := h - margin - btnH
 	moveWindow(verHwnd, margin, barY, verW, btnH)
-	moveWindow(hintHwnd, margin+verW+btnGap, barY, hintW, btnH)
+	moveWindow(hintHwnd, margin+verW+footerGap, barY, hintW, btnH)
 	moveWindow(copyHwnd, w-margin-btnW, barY, btnW, btnH)
 	moveWindow(settingsHwnd, w-margin-2*btnW-btnGap, barY, btnW, btnH)
 	moveWindow(unsetHwnd, w-margin-3*btnW-2*btnGap, barY, btnW, btnH)

@@ -24,6 +24,12 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.7.1] — 2026-08-27
+
+Two small things about *reading* the window rather than using it — the emoji
+column now says what it means, and the bottom-left reads as one sentence — plus
+the four platform plans written since 0.7.0.
+
 ### Fixed
 
 - **The macOS line in `-install`'s platform note was wrong.** It said a Finder
@@ -34,6 +40,33 @@ after that version, so `README.md` names it too.
   a plan of its own. Corrected in all three.
 
 ### Added
+
+- **A tooltip on every line**, naming its section in plain words: hovering
+  `🔬: Plustek OpticFilm 8200i` says "Scanner — model and software". The emoji
+  are the output's whole point and are not going anywhere, but a column of ten
+  of them only reads to whoever chose them — and a revealed **unset** row, which
+  is an emoji and an empty box, gave nothing away at all. That row is the one
+  this was really added for.
+
+- **`label` on every `[[section]]`** — the plain-words name the tooltip shows,
+  configurable like everything else about a section. A `config.toml` written
+  before the key existed falls back to the section's own field names
+  ("Developed by · Developer · Temperature · Time"), which says what the line
+  holds rather than nothing.
+
+- Three `wine-check.sh` checks (38 now): a tooltip appears over a line, it
+  differs from line to line (its *width* is measured — the text cannot be read
+  from outside the app, but one label shown on every row would be the same size
+  everywhere), and it goes when the pointer leaves.
+
+### Changed
+
+- **The bottom-left is one sentence again.** "Esc to close" sat in a column of
+  its own, a fixed 130px from the version label with a gap in the middle of the
+  pair. It now reads `ContextEXIF 0.7.1 · Press Esc to exit.`, separated by the
+  same middle dot the window caption uses between the file name and the app
+  name, and both labels are measured to their own text rather than given a
+  column wide enough for the longest string anyone might reach.
 
 - **`docs/WEB.md`** — the deferred web plan, and the answer to "could it read
   the metadata without waiting for an upload?": there is no upload. The measured

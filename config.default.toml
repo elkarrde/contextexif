@@ -19,6 +19,11 @@
 #     single string; this config expects a list — see [[section.filter]] note)
 #   - FocalLength (film side; digital gets it automatically from EXIF)
 #
+# Each section's `label` is its name in plain words. It is never printed: it is
+# what the window shows when you hover a line, because the emoji column is only
+# self-explanatory to whoever picked the emoji — and an *unset* line is an emoji
+# and nothing else. Leave it out and the field names below stand in for it.
+#
 # Section rule: a line is only printed if at least one of its `fields` has a
 # value. If some fields are present and others aren't, the joiner is applied
 # only between present values (no dangling separators).
@@ -67,12 +72,14 @@ location_from_gps = "coords"
 [[section]]
 key      = "camera"
 emoji    = "📷"
+label    = "Camera"
 fields   = ["Camera"]
 order    = 1
 
 [[section]]
 key      = "lens"
 emoji    = "🔭"
+label    = "Lens"
 fields   = ["Lens"]
 order    = 2
 # Own line, not joined with camera — per the newer examples. Omitted
@@ -81,6 +88,7 @@ order    = 2
 [[section]]
 key      = "film"
 emoji    = "🎞️"
+label    = "Film"
 fields   = ["Film"]
 order    = 3
 # @EI suffix deliberately deferred to v2 — real usage shows the exposure
@@ -90,6 +98,7 @@ order    = 3
 [[section]]
 key      = "push_pull"
 emoji    = "↕️"
+label    = "Push / pull, in stops"
 fields   = ["Push/Pull"]
 order    = 4
 # Development push or pull, in stops, as recorded in the Comments block:
@@ -109,6 +118,7 @@ order    = 4
 [[section]]
 key      = "filter"
 emoji    = "🔴"
+label    = "Filter"
 fields   = ["Filter"]
 joiner   = " + "
 order    = 5
@@ -121,6 +131,7 @@ order    = 5
 [[section]]
 key      = "lab"
 emoji    = "🧪"
+label    = "Lab — developed by, developer, temperature, time"
 fields   = ["Developed by", "Developer", "Temperature", "Time"]
 joiner   = " · "
 order    = 6
@@ -128,6 +139,7 @@ order    = 6
 [[section]]
 key      = "scanner"
 emoji    = "🔬"
+label    = "Scanner — model and software"
 fields   = ["Scanner", "Scanner software"]
 joiner   = " + "
 order    = 7
@@ -135,6 +147,7 @@ order    = 7
 [[section]]
 key      = "location"
 emoji    = "🌐"
+label    = "Location"
 fields   = ["Location"]
 order    = 8
 # Freetext place name (e.g. "Verona, Italy"), not GPS coordinates. New
@@ -146,6 +159,7 @@ emoji    = "🎬"
 # Sun ☀️ was the original idea and is still a solid alternative if 🎬 (which
 # reads more "film/roll" than "light") doesn't feel right in practice —
 # easy one-line swap in this config, noted here rather than picked for you.
+label    = "Exposure — focal length, shutter, aperture, EI"
 fields   = ["FocalLength", "Exposure", "Aperture", "EI"]
 joiner   = " · "
 order    = 9
@@ -204,6 +218,7 @@ year              = "capture"
 [[section]]
 key      = "attribution"
 emoji    = "©"
+label    = "Author and copyright"
 fields   = ["Artist", "Copyright"]
 joiner   = " · "
 order    = 10

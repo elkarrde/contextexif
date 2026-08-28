@@ -22,6 +22,10 @@
 //     until the user asks.
 //   - Lines the photograph left empty are offered behind "Show unset", so a
 //     lab or a place name nothing recorded can be typed in before copying.
+//   - Every row carries a tooltip naming its section in plain words. The emoji
+//     labels are the output's whole point and are not going to be replaced by
+//     text, but a column of ten of them only reads to whoever chose them — and
+//     an unset row is an emoji and an empty box.
 //   - "Copy" re-copies the current selection and edits, never the original
 //     parse. Nothing is written back to the image file.
 package ui
@@ -36,6 +40,12 @@ type Line struct {
 	Text    string
 	Checked bool
 	Unset   bool
+
+	// Tooltip names the section this line came from in plain words, shown on
+	// hover. The emoji labels are compact by design and unreadable by anyone
+	// who did not choose them; an unset row, which is an emoji and an empty
+	// box, gives even less away. Empty means no tooltip for this row.
+	Tooltip string
 }
 
 // Request is everything Present needs. It is a struct rather than a parameter

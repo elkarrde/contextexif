@@ -106,6 +106,43 @@ func TestJoinerOrDefault(t *testing.T) {
 	}
 }
 
+// TestLabelOrDefault covers the tooltip name a section carries: the configured
+// label when there is one, and otherwise the field names the line is made of —
+// the fallback is what a config.toml written before 0.7.1 gets, and it has to
+// say something useful rather than nothing.
+func TestLabelOrDefault(t *testing.T) {
+	explicit := Section{Key: "lab", Label: "Lab", Fields: []string{"Developer"}}
+	if got := explicit.LabelOrDefault(); got != "Lab" {
+		t.Errorf("explicit label = %q, want %q", got, "Lab")
+	}
+
+	fromFields := Section{Key: "lab", Fields: []string{"Developed by", "Developer"}}
+	want := "Developed by" + DefaultJoiner + "Developer"
+	if got := fromFields.LabelOrDefault(); got != want {
+		t.Errorf("label from fields = %q, want %q", got, want)
+	}
+
+	if got := (Section{Key: "lab"}).LabelOrDefault(); got != "lab" {
+		t.Errorf("label with no fields = %q, want the key %q", got, "lab")
+	}
+}
+
+// TestDefaultSectionsAreLabelled checks the shipped config names every section
+// outright rather than leaning on the field-name fallback: these are the
+// tooltips the window actually shows, and "FocalLength · Exposure · Aperture ·
+// EI" is a field list, not an explanation.
+func TestDefaultSectionsAreLabelled(t *testing.T) {
+	cfg, err := Default()
+	if err != nil {
+		t.Fatalf("Default(): %v", err)
+	}
+	for _, s := range cfg.Sections {
+		if s.Label == "" {
+			t.Errorf("section %q ships without a label", s.Key)
+		}
+	}
+}
+
 // TestOptionalBoolDefaults covers the pointer-valued switches: a config.toml
 // written before either key existed leaves it absent, and absent must mean the
 // documented default rather than Go's zero value — otherwise upgrading the app

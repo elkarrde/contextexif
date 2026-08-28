@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -102,6 +103,15 @@ type Section struct {
 	Order  int      `toml:"order"`
 	Joiner string   `toml:"joiner,omitempty"`
 
+	// Label names the section in plain words. It is never printed: it is what
+	// the window shows as the line's tooltip, because an emoji is only
+	// self-explanatory to whoever chose it — a column of ten of them is a
+	// puzzle to everyone else, and the unset rows are worse still, being an
+	// emoji and nothing at all. Read it through LabelOrDefault: absent (which
+	// is how every config.toml written before 0.7.1 looks) falls back to the
+	// section's own field names.
+	Label string `toml:"label,omitempty"`
+
 	// LabelPrefix maps a field name to text prepended to its value (e.g.
 	// EI = "ISO " renders the EI value as "ISO 1600").
 	LabelPrefix map[string]string `toml:"label_prefix,omitempty"`
@@ -177,6 +187,21 @@ func (a Attribution) YearMode() string {
 // copy. Absent means checked: a line the app decided to render is one the user
 // asked for, unless the config says otherwise.
 func (s Section) CheckedByDefault() bool { return boolOrDefault(s.Checked, true) }
+
+// LabelOrDefault returns the section's plain-words name for the window's
+// tooltip. With no label configured it falls back to the field names the line
+// is made of ("Developed by · Developer · Temperature · Time"), which says what
+// the line holds without a second vocabulary to maintain, and to the section
+// key when a section names no fields either.
+func (s Section) LabelOrDefault() string {
+	if s.Label != "" {
+		return s.Label
+	}
+	if len(s.Fields) > 0 {
+		return strings.Join(s.Fields, DefaultJoiner)
+	}
+	return s.Key
+}
 
 // JoinerOrDefault returns the section's joiner, or DefaultJoiner when unset.
 func (s Section) JoinerOrDefault() string {

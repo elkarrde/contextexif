@@ -77,7 +77,7 @@ Every value is cleaned of the trailing-period artifact, keeping internal periods
 
 ## Output sections
 
-Each output line is a **section**: an emoji, one or more source fields, and a joiner if there's more than one field. Sections are defined in config, not hardcoded, so you can rearrange/re-emoji per config without a rebuild.
+Each output line is a **section**: an emoji, one or more source fields, a joiner if there's more than one field, and (since 0.7.1) a `label` — its name in plain words, never printed, shown as the line's tooltip in the window. Sections are defined in config, not hardcoded, so you can rearrange/re-emoji per config without a rebuild.
 
 Default section set, in order:
 
@@ -159,7 +159,8 @@ See `config.default.toml` in this folder for the concrete draft.
 - **`copy_on_open = false`** (0.7.0) turns the auto-copy off for people who open the window to *read* metadata: nothing reaches the clipboard until the Copy button, and a checkbox toggle only *re*-copies — it never starts. The default stays on; the auto-copy is the reason the app exists.
 - **`checked_by_default = false`** (0.7.0) on any section renders its line with the box unticked. Asked for the `©` line, which is wanted when publishing a photograph and in the way when jotting down exposure notes.
 - An **unchecked line is greyed out** (0.7.0), so what is and is not going to the clipboard reads without checking the checkbox column.
-- Chrome is three buttons and two labels: **Show unset**, **Settings** and **Copy** bottom-right; the version and a grey "Esc to close" hint bottom-left. Settings (0.6.0) creates `config.toml` from the documented default and opens it — in **Notepad** since 0.7.0, because the file-type association route answers a `.toml` with the "How do you want to open this file?" picker on a machine that has no TOML editor; `settings_editor` names a better one. Settings are still *edited* in the file, not in the app. **v1 scope only:** a built-in editor was asked for on 2026-08-26 and is scoped in `docs/ROADMAP.md` §"a Settings editor, and a Settings button"; the reasoning above is about keeping v1 small, not about the window never gaining one.
+- **Every line has a tooltip** (0.7.1) naming its section in plain words — `🔬: …` answers "Scanner — model and software". The emoji labels are the output's point and stay exactly as they are, but they are a private vocabulary: a column of ten of them reads only to whoever chose them, and a *revealed unset* row is an emoji, a colon and an empty box, which is the case this was really added for. The text is the section's `label` in the config, so it is as configurable as the emoji it explains; a config predating the key falls back to the section's own field names.
+- Chrome is three buttons and two labels: **Show unset**, **Settings** and **Copy** bottom-right; the version and a grey hint bottom-left, reading as one sentence since 0.7.1 — `ContextEXIF 0.7.1 · Press Esc to exit.`, separated by the same middle dot the caption puts between the file name and the app name, with both labels measured to their own text instead of sitting in fixed columns. Settings (0.6.0) creates `config.toml` from the documented default and opens it — in **Notepad** since 0.7.0, because the file-type association route answers a `.toml` with the "How do you want to open this file?" picker on a machine that has no TOML editor; `settings_editor` names a better one. Settings are still *edited* in the file, not in the app. **v1 scope only:** a built-in editor was asked for on 2026-08-26 and is scoped in `docs/ROADMAP.md` §"a Settings editor, and a Settings button"; the reasoning above is about keeping v1 small, not about the window never gaining one.
 
 ---
 

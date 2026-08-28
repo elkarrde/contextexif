@@ -181,3 +181,26 @@ func TestLinesHidesAttributionEntirely(t *testing.T) {
 		}
 	}
 }
+
+// TestLinesCarrySectionLabels checks that every line — rendered or unset —
+// comes back naming its section in plain words. That name is the window's
+// tooltip, and the unset lines are the ones that need it most: an unset row is
+// an emoji and an empty box, with nothing else to say what belongs in it.
+func TestLinesCarrySectionLabels(t *testing.T) {
+	cfg := mustDefault(t)
+	lines := render.Lines(cfg, map[string]string{"Camera": "Pentax MX"})
+
+	labels := map[string]string{}
+	for _, s := range cfg.Sections {
+		labels[s.Key] = s.LabelOrDefault()
+	}
+	for _, l := range lines {
+		if l.Label == "" {
+			t.Errorf("line %q (unset=%v) carries no label", l.Key, l.Unset)
+			continue
+		}
+		if want := labels[l.Key]; l.Label != want {
+			t.Errorf("line %q label = %q, want %q", l.Key, l.Label, want)
+		}
+	}
+}

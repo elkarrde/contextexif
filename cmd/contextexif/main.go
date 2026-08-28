@@ -35,7 +35,7 @@ import (
 // versioning convention in CHANGELOG.md: the minor for anything visible (a
 // window-layout or behaviour change, a change in how metadata is parsed), the
 // patch for a batch of fixes or small tweaks.
-const version = "0.7.0"
+const version = "0.7.1"
 
 func main() {
 	args := os.Args[1:]
@@ -114,7 +114,9 @@ func nameTheOwner(a *contextexif.Attribution) {
 func presentable(lines []render.Line) []ui.Line {
 	out := make([]ui.Line, 0, len(lines))
 	for _, l := range lines {
-		out = append(out, ui.Line{Text: l.Text, Checked: l.Checked, Unset: l.Unset})
+		out = append(out, ui.Line{
+			Text: l.Text, Checked: l.Checked, Unset: l.Unset, Tooltip: l.Label,
+		})
 	}
 	return out
 }

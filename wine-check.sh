@@ -91,7 +91,10 @@ trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------- preflight --
 
-for t in xdotool xclip; do
+# xwininfo joins the list with the tooltip checks: a tooltip is a window of its
+# own, and the only way to tell one that is up from the 1x1 one Wine parks
+# offscreen while it is hidden is its map state.
+for t in xdotool xclip xwininfo; do
 	command -v "$t" >/dev/null || die "missing required tool: $t"
 done
 [ -n "${DISPLAY:-}" ] || die "no DISPLAY; every check here drives a real window"
@@ -333,6 +336,47 @@ wait_clip_gone() { # wait_clip_gone <substring> <seconds>
 		n=$((n + 1))
 	done
 	return 1
+}
+
+# tip_w reports the width of the tooltip currently on screen, or 0 when none is
+# up. The tooltip is a window of its own, so it is found the way the main window
+# is — by class, minus the main window itself — and filtered down to the one
+# that is actually mapped and tooltip-shaped: Wine keeps several unmapped 1x1
+# helper windows per process (the IME window among them), and the tooltip
+# control itself sits at 1x1 while hidden rather than going away.
+tip_w() { # tip_w <main-window-id>
+	local main="$1" id g w h best=0
+	for id in $(xdotool search --class '[Cc]ontextexif' 2>/dev/null); do
+		[ "$id" = "$main" ] && continue
+		xwininfo -id "$id" 2>/dev/null | grep -q 'IsViewable' || continue
+		g="$(xdotool getwindowgeometry "$id" 2>/dev/null |
+			sed -n 's/.*Geometry: \([0-9]*\)x\([0-9]*\).*/\1 \2/p')"
+		w="${g% *}"
+		h="${g#* }"
+		[ -n "$w" ] && [ -n "$h" ] || continue
+		[ "$h" -ge 12 ] && [ "$h" -le 48 ] || continue
+		[ "$w" -gt "$best" ] && best="$w"
+	done
+	echo "$best"
+}
+
+# hover_tip parks the pointer in the window's top margin (no control there, so
+# any tooltip goes away), moves it onto the given client point, and returns the
+# width of the tooltip that appears — 0 if none does within the wait. The park
+# matters: a tooltip already up for a tool is not re-shown by moving *within*
+# that tool, so a check that never leaves would measure the previous row.
+hover_tip() { # hover_tip <main-window-id> <client-x> <client-y> [seconds]
+	local id="$1" x="$2" y="$3" n=0 w
+	xdotool mousemove --window "$id" 4 2
+	sleep 0.5
+	xdotool mousemove --window "$id" "$x" "$y"
+	while [ "$n" -lt "$(( ${4:-8} * 4 ))" ]; do
+		w="$(tip_w "$id")"
+		[ "$w" -gt 1 ] && { echo "$w"; return 0; }
+		sleep 0.25
+		n=$((n + 1))
+	done
+	echo 0
 }
 
 # press_until sends a key to our window until the window goes away. Retried
@@ -726,7 +770,66 @@ else
 fi
 wine_config "$CFG_SRC"
 
-say "6. HKCU registration"
+say "6. Per-line tooltips"
+
+# Each row names its section in plain words on hover, which is what makes a
+# column of ten emoji readable — and an unset row, which is an emoji and an
+# empty box, readable at all. There is no way to read a tooltip's *text* from
+# here, but its width is the width of that text, and that is enough to tell a
+# per-row tooltip from one label shown everywhere: no-exif.jpg with the unset
+# rows revealed lays the sections out in config order, so row 0 is "Camera" and
+# row 5 is the much longer lab label.
+fresh_start
+wine_config "$CFG_SRC"
+(runexe "$WORK/tooltip.log" "$UNSET_SHOT") &
+TPID=$!
+if wait_window 20; then
+	ID="$(win_id)"
+	eval "$(xdotool getwindowgeometry --shell "$ID")"
+	xdotool windowactivate --sync "$ID"
+
+	# Reveal the unset rows, so every configured section has a row and the
+	# order is the config's. Show unset is at (W-249, H-22) — see section 4.
+	xdotool mousemove --window "$ID" $((WIDTH - 249)) $((HEIGHT - 22))
+	sleep 0.5
+	xdotool click 1
+	sleep 1
+
+	# Row i's controls sit at y = 8 + i*28, so its centre line is 20 + i*28.
+	TIP0="$(hover_tip "$ID" 300 20)"
+	TIP5="$(hover_tip "$ID" 300 $((20 + 5 * 28)))"
+	shoot tooltip
+
+	if [ "$TIP0" -gt 1 ]; then
+		ok "hovering a line shows a tooltip"
+	else
+		bad "no tooltip appeared over the first line"
+	fi
+	# The lab label is several times the width of "Camera"; anything close to
+	# equal means one tooltip text for every row, which is no tooltip at all.
+	if [ "$TIP5" -gt $((TIP0 + 60)) ]; then
+		ok "each line's tooltip is its own section's name (${TIP0}px vs ${TIP5}px)"
+	else
+		bad "tooltips do not differ per line (${TIP0}px vs ${TIP5}px)"
+	fi
+
+	# And it goes when the pointer leaves: the top margin holds no control.
+	xdotool mousemove --window "$ID" 4 2
+	sleep 1.5
+	if [ "$(tip_w "$ID")" -eq 0 ]; then
+		ok "the tooltip goes when the pointer leaves the line"
+	else
+		bad "the tooltip stayed up after the pointer left"
+	fi
+
+	press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
+	wait $TPID 2>/dev/null
+else
+	bad "window never appeared for the tooltip checks"
+	kill $TPID 2>/dev/null
+fi
+
+say "7. HKCU registration"
 regkeys() { # count of our verb keys currently in user.reg
 	local n
 	"$WINESERVER" -k 2>/dev/null # flush: Wine writes user.reg lazily

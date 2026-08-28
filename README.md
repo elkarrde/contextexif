@@ -28,8 +28,9 @@ boxes only shape what lands on the clipboard — they do not touch the JPEG.
    clipboard** — one line per row, each with a checkbox in front of it. Untick
    a line (the `©` line, say) to leave it out: it greys out and the clipboard
    updates on the spot. **Show unset** adds a row for every section this
-   photograph had nothing for, ready to be typed into. Edit any line if you
-   like, press **Copy** to re-copy, `Esc` or close to exit.
+   photograph had nothing for, ready to be typed into. Hover a line to see which
+   section it is — the emoji are short, the tooltips are not. Edit any line if
+   you like, press **Copy** to re-copy, `Esc` or close to exit.
 
    Set `copy_on_open = false` if you would rather nothing reached the clipboard
    until you press **Copy** — handy for reading a file's metadata without
@@ -56,7 +57,7 @@ contextexif.exe -uninstall
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 `contextexif.exe -version` prints the version; `-help` prints usage.
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.7.0.exe`.
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.7.1.exe`.
 
 ## Metadata sources
 

@@ -48,6 +48,7 @@ func sepFor(s contextexif.Section) string {
 // ("🧪: "), which is both the prompt and the prefix of whatever gets typed.
 type Line struct {
 	Key     string // the section's config key
+	Label   string // the section's name in plain words, for the window's tooltip
 	Text    string // the rendered line, or the bare label when Unset
 	Unset   bool   // no field had a value; not part of Block's output
 	Checked bool   // the section's checked_by_default (never true when Unset)
@@ -67,10 +68,16 @@ func Lines(cfg contextexif.Config, fields map[string]string) []Line {
 			continue
 		}
 		if text, ok := renderSection(s, fields); ok {
-			out = append(out, Line{Key: s.Key, Text: text, Checked: s.CheckedByDefault()})
+			out = append(out, Line{
+				Key: s.Key, Label: s.LabelOrDefault(),
+				Text: text, Checked: s.CheckedByDefault(),
+			})
 			continue
 		}
-		out = append(out, Line{Key: s.Key, Text: s.Emoji + sepFor(s), Unset: true})
+		out = append(out, Line{
+			Key: s.Key, Label: s.LabelOrDefault(),
+			Text: s.Emoji + sepFor(s), Unset: true,
+		})
 	}
 	return out
 }

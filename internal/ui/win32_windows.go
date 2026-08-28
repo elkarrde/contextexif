@@ -29,6 +29,7 @@ var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
 	shell32  = windows.NewLazySystemDLL("shell32.dll")
+	comctl32 = windows.NewLazySystemDLL("comctl32.dll")
 
 	procRegisterClassExW     = user32.NewProc("RegisterClassExW")
 	procCreateWindowExW      = user32.NewProc("CreateWindowExW")
@@ -56,6 +57,8 @@ var (
 	procLoadCursorW          = user32.NewProc("LoadCursorW")
 	procGetSysColor          = user32.NewProc("GetSysColor")
 	procGetSysColorBrush     = user32.NewProc("GetSysColorBrush")
+	procGetDC                = user32.NewProc("GetDC")
+	procReleaseDC            = user32.NewProc("ReleaseDC")
 	procOpenClipboard        = user32.NewProc("OpenClipboard")
 	procEmptyClipboard       = user32.NewProc("EmptyClipboard")
 	procSetClipboardData     = user32.NewProc("SetClipboardData")
@@ -68,7 +71,14 @@ var (
 	procGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
 	procRtlMoveMemory    = kernel32.NewProc("RtlMoveMemory")
 
-	procGetStockObject = gdi32.NewProc("GetStockObject")
+	procGetStockObject        = gdi32.NewProc("GetStockObject")
+	procSelectObject          = gdi32.NewProc("SelectObject")
+	procGetTextExtentPoint32W = gdi32.NewProc("GetTextExtentPoint32W")
+
+	// The tooltip control lives in comctl32, the one common control this
+	// window uses. InitCommonControls only has to load and register the
+	// classes — the tooltip is created like any other window afterwards.
+	procInitCommonControls = comctl32.NewProc("InitCommonControls")
 
 	procShellExecuteW = shell32.NewProc("ShellExecuteW")
 	procSetBkColor    = gdi32.NewProc("SetBkColor")
@@ -116,6 +126,25 @@ const (
 	// The same question from an EDIT control, which is where an unchecked
 	// line's text is greyed out.
 	wmCtlColorEdit = 0x0133
+
+	// Tooltip control (comctl32). TTS_ALWAYSTIP shows the tip even when the
+	// window is not the active one — a hover is a question about the line
+	// whether or not the window has focus. TTS_NOPREFIX stops an "&" in a
+	// configured label being eaten as an accelerator marker.
+	ttsAlwaysTip = 0x01
+	ttsNoPrefix  = 0x02
+
+	// TTF_IDISHWND identifies a tool by its window handle rather than by an id
+	// of our own; TTF_SUBCLASS has the tooltip subclass that window and pick up
+	// its mouse messages itself, which is what saves the message loop from
+	// relaying every mouse move (TTM_RELAYEVENT) by hand.
+	ttfIDIsHwnd = 0x0001
+	ttfSubclass = 0x0010
+
+	ttmAddToolW = 0x0432 // WM_USER + 50
+
+	wsPopup      = 0x80000000
+	cwUseDefault = 0x80000000 // read back as the int32 CW_USEDEFAULT
 
 	swHide       = 0
 	swShowNormal = 1
@@ -182,6 +211,22 @@ type rect struct {
 
 type point struct {
 	x, y int32
+}
+
+// toolInfoW mirrors Win32 TTTOOLINFOW *without* its trailing lpReserved field.
+// That is deliberate: the shorter form is the documented-compatible
+// TTTOOLINFO_V2_SIZE, accepted by every comctl32 from 4.70 on, whereas the full
+// v6 size is rejected by the v5 comctl32 a binary without an application
+// manifest — this one — actually gets.
+type toolInfoW struct {
+	cbSize   uint32
+	uFlags   uint32
+	hwnd     windows.HWND
+	uID      uintptr
+	rect     rect
+	hinst    windows.Handle
+	lpszText *uint16
+	lParam   uintptr
 }
 
 // minMaxInfo mirrors Win32 MINMAXINFO, the struct WM_GETMINMAXINFO points at.
@@ -325,4 +370,78 @@ func clipboardSetText(s string) error {
 	}
 	procCloseClipboard.Call()
 	return nil
+}
+
+// textWidth measures s in the window's GUI font, in pixels, so the bottom-bar
+// labels can be placed next to each other rather than in columns wide enough
+// for the longest string anyone might configure. Returns 0 when the device
+// context or the measurement is unavailable; callers fall back to a constant.
+func textWidth(hwnd windows.HWND, s string) int32 {
+	if s == "" {
+		return 0
+	}
+	hdc, _, _ := procGetDC.Call(uintptr(hwnd))
+	if hdc == 0 {
+		return 0
+	}
+	defer procReleaseDC.Call(uintptr(hwnd), hdc)
+
+	if guiFont != 0 {
+		prev, _, _ := procSelectObject.Call(hdc, guiFont)
+		defer procSelectObject.Call(hdc, prev)
+	}
+
+	u16, err := windows.UTF16FromString(s)
+	if err != nil {
+		return 0
+	}
+	var size point // SIZE has the same shape as POINT: two LONGs.
+	r, _, _ := procGetTextExtentPoint32W.Call(
+		hdc,
+		uintptr(unsafe.Pointer(&u16[0])),
+		uintptr(len(u16)-1), // the count excludes the terminating NUL
+		uintptr(unsafe.Pointer(&size)),
+	)
+	runtime.KeepAlive(u16)
+	if r == 0 {
+		return 0
+	}
+	return size.x
+}
+
+// createTooltip makes the window's one tooltip control, the thing every row's
+// tool is registered with. Returns 0 if comctl32 will not produce one, which
+// costs the tooltips and nothing else.
+func createTooltip(parent windows.HWND) windows.HWND {
+	procInitCommonControls.Call()
+	h, _, _ := procCreateWindowExW.Call(
+		0,
+		uintptr(unsafe.Pointer(tooltipClassPtr)),
+		0,
+		wsPopup|ttsAlwaysTip|ttsNoPrefix,
+		cwUseDefault, cwUseDefault, cwUseDefault, cwUseDefault,
+		uintptr(parent), 0, uintptr(hInstance), 0,
+	)
+	return windows.HWND(h)
+}
+
+// addTooltip registers one control as a tool of the tooltip window. The text
+// pointer is *not* copied by the control — TTM_ADDTOOL keeps the pointer — so
+// the caller must keep the buffer alive for as long as the window is up; the
+// row that owns the control holds it.
+func addTooltip(tip, parent, control windows.HWND, text *uint16) {
+	if tip == 0 || control == 0 || text == nil {
+		return
+	}
+	ti := toolInfoW{
+		uFlags:   ttfIDIsHwnd | ttfSubclass,
+		hwnd:     parent,
+		uID:      uintptr(control),
+		lpszText: text,
+	}
+	ti.cbSize = uint32(unsafe.Sizeof(ti))
+	procSendMessageW.Call(
+		uintptr(tip), ttmAddToolW, 0, uintptr(unsafe.Pointer(&ti)),
+	)
+	runtime.KeepAlive(ti)
 }
