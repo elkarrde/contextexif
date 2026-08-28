@@ -12,7 +12,11 @@
 // after the artwork or the version changes:
 //
 //	go run cmd/contextexif/make_icon.go
-//	go run cmd/contextexif/make_icon.go -check dist/contextexif-0.8.0.exe
+//	go run cmd/contextexif/make_icon.go -check dist/contextexif-0.9.1.exe
+//
+// It picks up every PNG matching docs/icon*.png and orders them by size, so
+// adding a size is dropping the file in and re-running — there is no list to
+// keep in step, and no way to ship a quietly worse icon by forgetting one.
 //
 // Why a generator rather than a tool. Go can only embed a Windows resource as a
 // .syso COFF object sitting beside the main package, and it has no way to make
@@ -45,7 +49,9 @@ import (
 	"image/draw"
 	_ "image/png"
 	"os"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -78,9 +84,10 @@ func main() {
 	var (
 		out    = flag.String("o", "cmd/contextexif/icon.syso", "the .syso to write")
 		mainGo = flag.String("main", "cmd/contextexif/main.go", "source of the version constant")
+		icons  = flag.String("icons", "docs/icon*.png", "glob matching the icon PNGs")
 		check  = flag.String("check", "", "instead of generating, list the resources in this .exe")
 	)
-	flag.Var(&iconFiles, "icon", "PNG to include, repeatable, smallest first")
+	flag.Var(&iconFiles, "icon", "one PNG to include, repeatable; overrides -icons entirely")
 	flag.Parse()
 
 	if *check != "" {
@@ -89,15 +96,25 @@ func main() {
 		}
 		return
 	}
-	if len(iconFiles) == 0 {
-		iconFiles = []string{"docs/icon16x16.png", "docs/icon32x32.png"}
+	// The glob is the normal path; -icon is for trying one out without moving
+	// files around. Either way loadIcons sorts what it gets, so the order the
+	// shell or the command line happens to produce never decides anything.
+	files := []string(iconFiles)
+	if len(files) == 0 {
+		var err error
+		if files, err = filepath.Glob(*icons); err != nil {
+			fatal(fmt.Errorf("bad -icons pattern %q: %w", *icons, err))
+		}
+		if len(files) == 0 {
+			fatal(fmt.Errorf("no icons matched %s — run this from the repo root", *icons))
+		}
 	}
 
 	version, err := readVersion(*mainGo)
 	if err != nil {
 		fatal(err)
 	}
-	images, err := loadIcons(iconFiles)
+	images, err := loadIcons(files)
 	if err != nil {
 		fatal(err)
 	}
@@ -124,7 +141,7 @@ func main() {
 
 	fmt.Printf("%s: %d bytes\n", *out, len(obj))
 	for _, im := range images {
-		fmt.Printf("  icon %dx%d (%d bytes)\n", im.w, im.h, len(im.dib))
+		fmt.Printf("  icon %dx%d from %s (%d bytes)\n", im.w, im.h, im.path, len(im.dib))
 	}
 	fmt.Printf("  version %s\n", version)
 }
@@ -163,10 +180,19 @@ func readVersion(path string) (string, error) {
 // ---------------------------------------------------------------- the icons --
 
 type iconImage struct {
+	path string
 	w, h int
 	dib  []byte
 }
 
+// loadIcons reads every PNG given and returns them smallest first — the order
+// an icon directory is conventionally written in, and one that has to be
+// decided here rather than left to the caller: a glob returns files in
+// lexical order, where "icon256x256.png" sorts before "icon32x32.png".
+//
+// Two images of the same size is an error rather than a warning. Windows would
+// take one of them and never say which, so the icon you get would depend on
+// which file the glob happened to reach first.
 func loadIcons(paths []string) ([]iconImage, error) {
 	var out []iconImage
 	for _, p := range paths {
@@ -175,6 +201,18 @@ func loadIcons(paths []string) ([]iconImage, error) {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
 		out = append(out, im)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].w != out[j].w {
+			return out[i].w < out[j].w
+		}
+		return out[i].h < out[j].h
+	})
+	for i := 1; i < len(out); i++ {
+		if out[i].w == out[i-1].w && out[i].h == out[i-1].h {
+			return nil, fmt.Errorf("%s and %s are both %dx%d — Windows would pick one and not say which",
+				out[i-1].path, out[i].path, out[i].w, out[i].h)
+		}
 	}
 	return out, nil
 }
@@ -244,7 +282,7 @@ func loadIcon(path string) (iconImage, error) {
 		}
 		buf.Write(row)
 	}
-	return iconImage{w: w, h: h, dib: buf.Bytes()}, nil
+	return iconImage{path: path, w: w, h: h, dib: buf.Bytes()}, nil
 }
 
 // groupIcon builds the RT_GROUP_ICON directory: what an .ico file's header

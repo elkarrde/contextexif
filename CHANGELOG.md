@@ -24,6 +24,23 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-08-28
+
+### Changed
+
+- **`make_icon.go` finds the icons itself**, globbing `docs/icon*.png` and
+  ordering them by size rather than working from a hardcoded list. Adding a size
+  is now dropping the file in and re-running it.
+
+  The ordering has to happen here, not at the call site: a glob comes back in
+  lexical order, where `icon256x256.png` sorts *before* `icon32x32.png`. And two
+  files of the same size is now an error rather than something Windows resolves
+  by picking one and not saying which.
+
+  Checked against synthetic 48 and 256 artwork: the four-size icon links and
+  reads back out of the `.exe` at the right sizes — 256 included, which is the
+  one most likely to break, since an icon directory encodes it as a zero byte.
+
 ## [0.9.0] — 2026-08-28
 
 The app has a face. Neven drew a film frame with the sprockets top and bottom

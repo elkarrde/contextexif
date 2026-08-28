@@ -1,6 +1,6 @@
 # contextexif — status
 
-**Stage:** v0.9.0, feature-complete for v1. Builds for host and `GOOS=windows` (with `-ldflags -H=windowsgui`); `go vet` clean on both; unit tests pass. The cross-platform parse/format core, the HKCU context-menu registration, the Win32 editable window + clipboard, and (0.8.0) the self-install — installed copy, Start-menu folder, Settings → Apps entry — are all implemented. Registration and the editable window are both verified working on Windows (2026-07-08); with no Go toolkit on the test box, it ships as a cross-compiled `.exe`, now inside a zip assembled by `./package.sh`.
+**Stage:** v0.9.1, feature-complete for v1. Builds for host and `GOOS=windows` (with `-ldflags -H=windowsgui`); `go vet` clean on both; unit tests pass. The cross-platform parse/format core, the HKCU context-menu registration, the Win32 editable window + clipboard, and (0.8.0) the self-install — installed copy, Start-menu folder, Settings → Apps entry — are all implemented. Registration and the editable window are both verified working on Windows (2026-07-08); with no Go toolkit on the test box, it ships as a cross-compiled `.exe`, now inside a zip assembled by `./package.sh`.
 
 ## Real (implemented + tested)
 

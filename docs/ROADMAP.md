@@ -39,9 +39,13 @@ Explorer's Details/List and Medium views and the Settings → Apps row. Windows
 also asks for **48x48** (Large icons) and **256x256** (Extra large, and the
 Start-menu tile); with neither present it upscales the 32, which is visibly
 soft. Dropping the two PNGs into `docs/` and re-running
-`go run cmd/contextexif/make_icon.go -icon ... -icon ...` is the whole job — the
-generator takes any number of sizes and nothing else changes. Size: small, and
-waiting only on the artwork.
+`go run cmd/contextexif/make_icon.go` is the whole job: since 0.9.1 the
+generator globs `docs/icon*.png` and orders them by size, so there is no list to
+keep in step. Verified with synthetic 48 and 256 art — the four-size icon links
+and reads back correctly, 256 included, which is the size most likely to break
+(the directory encodes it as a zero byte). The 16 and 32 are hand-drawn
+pixel-by-pixel at exactly those sizes and should be kept rather than resampled
+from a larger master. Size: small, and waiting only on the artwork.
 
 ## v2 — suggest a TOML editor on the website
 
