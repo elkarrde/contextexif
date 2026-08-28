@@ -24,6 +24,61 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-08-28
+
+The app has a face. Neven drew a film frame with the sprockets top and bottom
+and glyphs where the image would be — it says "film" and "text" at once, which
+is the whole app — and this release is the plumbing that gets it into the
+binary.
+
+### Added
+
+- **An application icon**, at 16x16 and 32x32. Nothing had to be re-registered
+  for it: `iconValue` has pointed the context-menu entry at `<exe>,0` — the
+  exe's first icon resource — since the beginning, and 0.8.0 pointed the
+  uninstall entry's `DisplayIcon` and both Start-menu shortcuts at the same
+  place. The resource appearing is the only change; Explorer, Settings → Apps
+  and the Start menu all pick it up at once.
+
+- **A version resource**, so the .exe's Properties → Details tab is filled in —
+  product name, description, company, copyright, and a file version read from
+  `main.go` rather than typed twice. This matters more since 0.8.0 than it would
+  have before: the app now appears in a list of installed programs, and a blank
+  Details tab there reads like something that arrived by accident.
+
+- **`cmd/contextexif/make_icon.go`** — a build-tag-`ignore` generator that
+  writes `icon.syso` itself, following the `testdata/make_fixtures.go`
+  precedent. Go can only embed a Windows resource as a `.syso` COFF object
+  beside the main package and has no way to make one, which normally means
+  taking on `goversioninfo` or `rsrc`. This repo has two dependencies and means
+  to keep it that way — and a committed `.syso` produced by a tool nobody has
+  installed is an opaque blob: you cannot see what is in it, change the icon, or
+  re-cut it after a version bump without first going and finding the tool. So it
+  is written here, from formats that have not changed since the 1990s, in about
+  250 lines with no dependency at all.
+
+  `-check <exe>` reads the resources back out of a linked binary, which is how
+  the round trip is verified without a Windows box. It earned its keep
+  immediately: **Go's linker does not resolve `.rsrc` relocations the general
+  way.** For a resource section it writes `section RVA + addend` and never looks
+  at the relocation's symbol (`cmd/link/internal/ld/pe.go`, `addpersrc`), so the
+  blob's offset has to be sitting in `OffsetToData` already. Get that wrong — as
+  the first cut did — and everything still links, the `.exe` still runs, and
+  every resource points at the top of the section. Explorer answers that with a
+  blank icon and no error.
+
+- Six `wine-check.sh` checks (60 now): the three resource types are present,
+  both icon images are non-empty, the version block parses in a reader that is
+  not ours (exiftool, which is what caught the relocation bug), and it names the
+  same version `main.go` does.
+
+### Known
+
+- Only 16x16 and 32x32 ship. Windows also asks for 48 (Large icons) and 256
+  (Extra large, and the Start-menu tile) and upscales the 32 when they are
+  missing, which is visibly soft. The generator takes any number of sizes, so
+  this is waiting on artwork and nothing else — see `docs/ROADMAP.md`.
+
 ## [0.8.0] — 2026-08-28
 
 The app installs itself. Until now "installing" meant finding a command prompt

@@ -1103,6 +1103,49 @@ else
 	bad "/uninstall deleted the settings file at $CONFIG"
 fi
 
+say "9. Icon and version resources"
+
+# These are properties of the shipped .exe rather than of anything Wine runs, but
+# this is where the shipped .exe gets examined, and they fail silently everywhere
+# else: a .syso whose relocations are wrong still links, and still produces an
+# .exe whose resources all point at the top of the section. Explorer answers that
+# with a blank icon and no error.
+ICONS="$(GOPROXY=off go run "$REPO/cmd/contextexif/make_icon.go" -check "$EXE" 2>&1)"
+for want in "RT_ICON" "RT_GROUP_ICON" "RT_VERSION"; do
+	if grep -q "$want" <<<"$ICONS"; then
+		ok "the .exe carries $want"
+	else
+		bad "the .exe has no $want: $(head -1 <<<"$ICONS")"
+	fi
+done
+# Two images in the group, at the two sizes Explorer reaches for most (Details
+# and Medium). -check prints them as "id=sizeB", so a resource that linked but
+# holds nothing is caught rather than counted.
+if grep -qE 'RT_ICON 1=[0-9]+B 2=[0-9]+B' <<<"$ICONS"; then
+	ok "both icon images are present and non-empty"
+else
+	bad "expected two non-empty RT_ICON images, got: $(grep RT_ICON <<<"$ICONS")"
+fi
+
+# Cross-check the version block with a parser that is not ours — our own reader
+# agreeing with our own writer proves very little, and it was exiftool that
+# caught the relocation bug in the first place.
+if command -v exiftool >/dev/null; then
+	VINFO="$(exiftool "$EXE" 2>&1)"
+	if grep -qi 'corrupt version resource' <<<"$VINFO"; then
+		bad "exiftool: the version resource does not parse"
+	else
+		ok "the version resource parses in an independent reader"
+	fi
+	if grep -qE "^Product Version +: *$VER_SRC\.0$" <<<"$VINFO"; then
+		ok "the version resource says $VER_SRC, matching main.go"
+	else
+		bad "version resource says '$(grep -E '^Product Version ' <<<"$VINFO" | sed 's/.*: //')', main.go says $VER_SRC"
+	fi
+else
+	skip "exiftool not installed — version resource not cross-checked"
+fi
+
 # ------------------------------------------------------------------- summary --
 
 "$WINESERVER" -k 2>/dev/null

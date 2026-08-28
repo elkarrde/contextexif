@@ -40,7 +40,7 @@ The block is meant to be pasted straight into a caption, post, or notes field.
 
 ## Install
 
-Download `contextexif-0.8.0-windows-amd64.zip`, unzip it, and double-click
+Download `contextexif-0.9.0-windows-amd64.zip`, unzip it, and double-click
 **install.bat**.
 
 That copies the app into your own user folder, adds the **Copy image metadata**
@@ -77,7 +77,7 @@ contextexif.exe -help        print usage
 
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.8.0.exe`, and
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.9.0.exe`, and
 `./package.sh` assembles the release zip from it.
 
 ## Metadata sources

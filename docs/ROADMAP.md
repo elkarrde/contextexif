@@ -32,22 +32,16 @@ Rationale: `docs/DESIGN.md` §"Future: per-copy separator choice";
 `config.default.toml` (end of file). Size: small on the config side, moderate in
 the window.
 
-## v2 — an application icon
+## Open — the two larger icon sizes
 
-**Asked for 2026-08-27; parked the same day**, deliberately: the mark itself is
-a design decision, not a coding one, and the plumbing under it is more than it
-looks. `iconValue` in `internal/shellmenu/keys.go` already registers
-`<exe>,0` — the exe's first icon resource — and since 0.8.0 so do the uninstall
-entry's `DisplayIcon` and both Start-menu shortcuts, so the day the binary
-carries one it appears in Explorer, in Settings → Apps and in the Start menu at
-once, with no re-registration and no key change. What is
-missing is the resource itself, and Go has no way to embed one: it takes a
-`.syso` COFF object beside the package, which normally means adding
-`goversioninfo` or `rsrc` as a dependency. This repo has two dependencies and
-intends to keep it that way, so the honest options are a hand-written `.syso`
-generator committed under a build-tag-`ignore` file (the `make_fixtures.go`
-precedent) or one of those tools run out-of-tree and its output committed. Size:
-small for the mark, moderate for the plumbing.
+The application icon shipped in 0.9.0 at 16x16 and 32x32, which covers
+Explorer's Details/List and Medium views and the Settings → Apps row. Windows
+also asks for **48x48** (Large icons) and **256x256** (Extra large, and the
+Start-menu tile); with neither present it upscales the 32, which is visibly
+soft. Dropping the two PNGs into `docs/` and re-running
+`go run cmd/contextexif/make_icon.go -icon ... -icon ...` is the whole job — the
+generator takes any number of sizes and nothing else changes. Size: small, and
+waiting only on the artwork.
 
 ## v2 — suggest a TOML editor on the website
 
