@@ -84,6 +84,22 @@ func TestCameraPicksTheMount(t *testing.T) {
 	}
 }
 
+func TestDisplay(t *testing.T) {
+	for in, want := range map[string]string{
+		"Tamron 28-50mm F3.5-4.5":            "Tamron 28\u201350mm F3.5\u20134.5",
+		"Nikkor AF-S 24-70mm F2.8 G ED":      "Nikkor AF-S 24\u201370mm F2.8 G ED",
+		"Cooke 25-250mm T3.7-4.5":            "Cooke 25\u2013250mm T3.7\u20134.5",
+		"Helios 44-2 58mm F2":                "Helios 44-2 58mm F2",
+		"Tamron Adaptall-2 07A 28-50mm F3.5": "Tamron Adaptall-2 07A 28\u201350mm F3.5",
+		"Canon EOS-1D X":                     "Canon EOS-1D X",
+		"Kodak Tri-X 400":                    "Kodak Tri-X 400",
+	} {
+		if got := display(in); got != want {
+			t.Errorf("display(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestEmptyFields(t *testing.T) {
 	fields := map[string]string{}
 	Canonicalise(fields)

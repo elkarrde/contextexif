@@ -30,7 +30,8 @@ after that version, so `README.md` names it too.
   scanner and developer names the way the iso3200.net catalogue does: `NIKON D800`
   becomes `Nikon D800`. The catalogue is compiled in, read through
   `geardb-names`, and nothing goes over a network. A name only changes when it
-  lands on exactly one record; an ambiguous or unknown one stays as written.
+  lands on exactly one record; an ambiguous or unknown one stays as written. The
+  catalogue exports ranges with a hyphen; this app shows them with an en dash.
 
   Off because the catalogue's spelling is not always the better caption
   (`F4.5-5.6` can become `1:4.5-5.6`). The binary grows by about 1.6 MB whether

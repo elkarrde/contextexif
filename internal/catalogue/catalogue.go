@@ -15,6 +15,7 @@ package catalogue
 
 import (
 	_ "embed"
+	"regexp"
 	"sync"
 
 	names "github.com/elkarrde/geardb-names"
@@ -39,6 +40,19 @@ var kinds = map[string]string{
 	"Developer": names.Developer,
 }
 
+// The index carries ranges with a plain hyphen, for other programs. A caption is
+// for people, so this app shows them with an en dash. Only a focal length or an
+// aperture is a range: "Helios 44-2" is a model name.
+var (
+	focalRange    = regexp.MustCompile(`(\d)-(\d+(?:\.\d+)?\s*mm\b)`)
+	apertureRange = regexp.MustCompile(`\b([FT]\d+(?:\.\d+)?)-(\d)`)
+)
+
+func display(name string) string {
+	name = focalRange.ReplaceAllString(name, "$1\u2013$2")
+	return apertureRange.ReplaceAllString(name, "$1\u2013$2")
+}
+
 // Canonicalise rewrites, in place, each product name that resolves to one record.
 // The camera, as written, also picks between lenses sold in several mounts.
 //
@@ -59,7 +73,7 @@ func Canonicalise(fields map[string]string) {
 			continue
 		}
 		if res, err := ix.Resolve(kind, raw, hint); err == nil && res.Resolved() {
-			fields[field] = res.Match.Name
+			fields[field] = display(res.Match.Name)
 		}
 	}
 }
