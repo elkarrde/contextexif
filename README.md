@@ -100,6 +100,11 @@ Fields are filled in precedence order — first hit wins per field:
    lenses. No lens line is better than the wrong lens.
 4. **ImageDescription / dc:description** — last resort, display only.
 
+With `canonical_names = true`, a camera, lens, film, filter, scanner or developer
+name that fits exactly one record of the iso3200.net catalogue is then respelled
+the catalogue's way. The catalogue is built into the binary, so nothing goes over
+a network. Off by default.
+
 If every field in a section is empty, the whole line is dropped — no blank lines,
 no placeholder dashes.
 

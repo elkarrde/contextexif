@@ -54,6 +54,13 @@ type General struct {
 	// GPSOpenStreetMap / GPSGoogleMaps write a map link instead, GPSOff reads no
 	// GPS at all. A textual location always wins — see meta.gpsLocation.
 	LocationFromGPS string `toml:"location_from_gps"`
+
+	// CanonicalNames rewrites a product name that lands on exactly one record of
+	// the embedded iso3200.net catalogue into the catalogue's spelling. Off by
+	// default: the catalogue's spelling isn't always the better caption, and the
+	// zero value of a config.toml predating the key means the same. See
+	// internal/catalogue.
+	CanonicalNames bool `toml:"canonical_names,omitempty"`
 }
 
 // General.LocationFromGPS values.

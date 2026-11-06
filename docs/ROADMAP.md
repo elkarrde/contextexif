@@ -241,6 +241,16 @@ correct answer rather than a gap. Cameras that write the lens as *text*
 (Panasonic, Canon) are already read — see `internal/meta/makernote.go`, where
 adding another such maker is a two-line change.
 
+## Cross-repo — catalogue names (`canonical_names`)
+
+The name half of that database arrived with `internal/catalogue`; the numeric
+lens IDs above are still open. It ships off, because over `masterdata/testdata`
+it made no wrong match but did make some captions worse, in the catalogue's own
+spelling: `F4.5-5.6` → `1:4.5-5.6`, `Canon EOS 5D Mark II` → `Canon 5D Mark II`,
+`1:3.5 80mm` → `1:3.5 f=80mm`. Those are catalogue names to tidy in geardb, along
+with its same-mount duplicates. Whether it can then default to on is the open
+question.
+
 ## Cross-repo — the shared metadata format
 
 contextexif is the **reader** half of a format whose writer, the roll CLI, does

@@ -69,6 +69,14 @@ settings_editor = ""
 #   "off"              — do not read GPS at all
 location_from_gps = "coords"
 
+# Spell camera, lens, film, filter, scanner and developer names the way the
+# iso3200.net catalogue does: "NIKON D800" becomes "Nikon D800". The catalogue is
+# built into this file, so nothing goes over a network. A name only changes when
+# it fits exactly one catalogue record; anything else stays as the photograph
+# wrote it. Off by default, because the catalogue's spelling is not always the
+# one you'd want in a caption ("F4.5-5.6" can become "1:4.5-5.6").
+canonical_names = false
+
 [[section]]
 key      = "camera"
 emoji    = "📷"

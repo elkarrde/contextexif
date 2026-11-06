@@ -429,6 +429,40 @@ func TestAttributionSettings(t *testing.T) {
 // TestGPSLocation covers the location_from_gps modes against the one fixture
 // that carries coordinates. The default (plain coordinates) is covered by the
 // fixture above; these are the alternatives and the off switch.
+// canonical_names reaches the rendered block; TestFixtures has it off, which is
+// what proves the setting's default changes nothing. Only the names change, and a
+// composed film line stays as written.
+func TestCanonicalNames(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "film-alias.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig(t)
+	fields, err := meta.Resolve(data, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := render.Block(cfg, fields)
+
+	cfg.General.CanonicalNames = true
+	fields, err = meta.Resolve(data, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := render.Block(cfg, fields)
+
+	want := strings.NewReplacer(
+		"📷: MINOLTA XD-7", "📷: Minolta XD7",
+		"🔭: Tokina SZ-X 80-200mm F4.5-5.6", "🔭: Tokina SZ-X 80-200mm 1:4.5-5.6",
+	).Replace(off)
+	if want == off {
+		t.Fatalf("the fixture no longer holds these names:\n%s", off)
+	}
+	if on != want {
+		t.Errorf("with canonical_names:\n%s\nwant:\n%s", on, want)
+	}
+}
+
 func TestGPSLocation(t *testing.T) {
 	tests := []struct {
 		mode   string

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"codeberg.org/elkarrde/contextexif"
+	"codeberg.org/elkarrde/contextexif/internal/catalogue"
 	"codeberg.org/elkarrde/exifscalpel/exif"
 	"codeberg.org/elkarrde/exifscalpel/jpeg"
 )
@@ -75,6 +76,11 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 	// Layer 2: standard EXIF tags for anything still empty.
 	if cfg.General.EnableExifFallback && d != nil {
 		resolveExifFallback(fields, d, payload)
+	}
+
+	// Off by default: the catalogue's spelling, for names landing on one record.
+	if cfg.General.CanonicalNames {
+		catalogue.Canonicalise(fields)
 	}
 
 	// The 🌐 line from GPS, only when no one wrote a place name.

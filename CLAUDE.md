@@ -71,7 +71,7 @@ the change, and open the matching `CHANGELOG.md` section.
 
 ## Module, layout, and build
 
-Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel` / `tidy-exif` / `lapis` and following their conventions: the shared metadata engine is `codeberg.org/elkarrde/exifscalpel` (its `jpeg` + `exif` + `xmp` packages), every `.go` file carries the `SPDX-License-Identifier: MPL-2.0` + Exhibit A header, and the project is **MPL-2.0**. The only other dependency is `golang.org/x/sys/windows` (pinned to v0.30.0 — the last release supporting Go 1.22; v0.31+ requires 1.23), used by the Windows registration (`.../registry`) and the editable window/clipboard (the windowing + clipboard entry points not wrapped by the package are bound via `LazyProc`); it is pure Go, so "no cgo, no run-time deps" still holds. `vendor/` is committed so builds are offline and the shipped binary stays one self-contained file.
+Module `codeberg.org/elkarrde/contextexif` (Go 1.22), a sibling of `exifscalpel` / `tidy-exif` / `lapis` and following their conventions: the shared metadata engine is `codeberg.org/elkarrde/exifscalpel` (its `jpeg` + `exif` + `xmp` packages), every `.go` file carries the `SPDX-License-Identifier: MPL-2.0` + Exhibit A header, and the project is **MPL-2.0**. `github.com/elkarrde/geardb-names` (with its `golang.org/x/text`) reads the embedded catalogue (`internal/catalogue`). The only other dependency is `golang.org/x/sys/windows` (pinned to v0.30.0 — the last release supporting Go 1.22; v0.31+ requires 1.23), used by the Windows registration (`.../registry`) and the editable window/clipboard (the windowing + clipboard entry points not wrapped by the package are bound via `LazyProc`); it is pure Go, so "no cgo, no run-time deps" still holds. `vendor/` is committed so builds are offline and the shipped binary stays one self-contained file.
 
 ```
 docs/                        handoff docs: DESIGN.md (spec + rationale), ROADMAP.md (all deferred work),
@@ -92,6 +92,9 @@ internal/meta/               parse contract: xmp.go (preferred XMP AnalogExif + 
                              comments.go (Comments-block + UserComment/XPComment decode),
                              exifnotes.go (ExifNotes→canonical mapping + shared composers),
                              resolve.go (field precedence, EXIF fallback, attribution)
+internal/catalogue/          canonical_names: the iso3200.net name index, embedded (name-index.json.gz,
+                             refreshed by ./update-name-index.sh), read through geardb-names. A name only
+                             changes when it lands on one record; never a suggestion, never a network
 internal/render/             config-driven section renderer (pure; missing-value rule lives here).
                              Lines() returns every section, marking the ones it dropped as Unset —
                              that is what the window's "Show unset" rows are built from; Block() is
