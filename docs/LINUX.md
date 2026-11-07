@@ -154,10 +154,11 @@ Three things to get right, all of which differ from the Windows path:
   should tell the user to restart Thunar (`thunar -q`) rather than assume the
   entry is live; verify the actual behaviour of the installed version before
   promising anything smarter.
-- **`%f` is the *first* selected file, not all of them.** There is no equivalent
-  of `MultiSelectModel = Document`, so the deliberate "one launch, N argv,
-  therefore one error dialog" contract from `DESIGN.md` §"Context menu /
-  invocation rules" does not exist here. Either accept that multi-select quietly
+- **`%f` is the *first* selected file, not all of them.** (Windows turned out
+  not to batch either: `MultiSelectModel = Document` launches once per file —
+  see `DESIGN.md` §"Context menu / invocation rules", corrected 2026-09-24 —
+  so no platform delivers the "one launch, N argv, one error dialog" contract
+  this plan originally assumed.) Either accept that multi-select quietly
   acts on one file (`%f`), or use `%F` and let the existing "Select exactly one
   JPEG." guard fire — as a notification, now.
 

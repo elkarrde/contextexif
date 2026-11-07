@@ -167,7 +167,12 @@ See `config.default.toml` in this folder for the concrete draft.
 ## Context menu / invocation rules
 
 - Registered only under `.jpg` / `.jpeg` via `HKCU\Software\Classes\SystemFileAssociations\<ext>\shell\<verb>\command` — per-user, no admin needed, and this alone satisfies "does nothing on other file types" since the verb won't appear at all.
-- `MultiSelectModel = Document` on the verb key → Explorer invokes the exe **once** with all selected paths as separate argv entries, rather than once-per-file. App checks `len(os.Args) != 2` → shows an error dialog ("Select exactly one JPEG.") and exits. This is what gives you "throws an error message on a selection" rather than silently firing N times.
+- `MultiSelectModel = Document` is set on the verb key. **It does not batch the selection.** This section used to claim Explorer then invokes the exe once with all selected paths as separate argv entries; tested on real Windows (2026-09-24), that is false:
+  - **2–15 files selected → one process per file**, each with exactly one path. So `len(os.Args) != 2` never trips from Explorer, and a multi-selection opens one window per file rather than one "Select exactly one JPEG." dialog. (The argv check stays as a guard for command-line misuse.)
+  - **16 or more files → the verb is not shown at all.**
+  - The order of the launches depends on where in the selection you right-clicked, not on the selection's own order.
+
+  A static registry verb therefore never hands the app a whole selection in one process; that takes a **"Send to" shortcut** (one process, the whole selection in argv), single-instance aggregation over a named pipe, or a COM `IExplorerCommand` extension. A single-file tool needs none of them — see `../tidy-exif/FUTURE.md` §"Multi-select findings" for the multi-file case.
 - `-H=windowsgui` link flag → no console flash.
 - Same binary handles `-install` / `-uninstall`, so it's still one file end to end.
 

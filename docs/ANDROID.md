@@ -44,10 +44,12 @@ block. That is the Android analogue of the Explorer right-click, and it is the
 primary entry point.
 
 `ACTION_SEND_MULTIPLE` should be declared too — and **rejected**, with the same
-message the desktop shows for a multi-select ("Select exactly one JPEG."). The
-reasoning is identical to the Windows `MultiSelectModel=Document` contract in
-`DESIGN.md`: it is better to be handed everything and refuse clearly than to be
-launched N times or to silently process only the first.
+message the desktop's argv check uses ("Select exactly one JPEG."): it is better
+to be handed everything and refuse clearly than to silently process only the
+first. (This was once argued from a Windows `MultiSelectModel=Document`
+"one launch, N argv" contract; tested 2026-09-24, Windows actually launches once
+per file — see `DESIGN.md` §"Context menu / invocation rules". The Android
+reasoning stands on its own.)
 
 ### 2. The launcher icon (decided 2026-08-27)
 

@@ -72,7 +72,7 @@ project is built on survives the crossing:
 | Where the verb lives | `HKCU\…\SystemFileAssociations\.jpg\shell\contextexif` | `~/Library/Services/Copy image metadata.workflow` |
 | Scoped to JPEG by | the `<ext>` key it sits under | the workflow's input UTI (`public.jpeg`) |
 | Written by | `-install`, no admin | `-install`, no admin |
-| Multi-select | `MultiSelectModel=Document` → one launch, N argv | the workflow receives N files → the same one-path contract applies |
+| Multi-select | `MultiSelectModel=Document` → one launch *per file* (verb hidden past 15; tested 2026-09-24) | the workflow receives N files in one launch → reject with "Select exactly one JPEG." |
 
 So `internal/shellmenu` grows a `register_darwin.go` beside
 `register_windows.go`, writing a directory instead of registry keys, and
