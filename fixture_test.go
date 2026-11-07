@@ -452,7 +452,7 @@ func TestCanonicalNames(t *testing.T) {
 	on := render.Block(cfg, fields)
 
 	want := strings.NewReplacer(
-		"📷: MINOLTA XD-7", "📷: Minolta XD7",
+		"📷: MINOLTA XD-7", "📷: Minolta XD-7",
 		"🔭: Tokina SZ-X 80-200mm F4.5-5.6", "🔭: Tokina SZ-X 80\u2013200mm F4.5\u20135.6",
 	).Replace(off)
 	if want == off {
