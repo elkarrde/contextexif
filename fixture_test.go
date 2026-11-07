@@ -453,7 +453,7 @@ func TestCanonicalNames(t *testing.T) {
 
 	want := strings.NewReplacer(
 		"📷: MINOLTA XD-7", "📷: Minolta XD7",
-		"🔭: Tokina SZ-X 80-200mm F4.5-5.6", "🔭: Tokina SZ-X 80\u2013200mm 1:4.5-5.6",
+		"🔭: Tokina SZ-X 80-200mm F4.5-5.6", "🔭: Tokina SZ-X 80\u2013200mm F4.5\u20135.6",
 	).Replace(off)
 	if want == off {
 		t.Fatalf("the fixture no longer holds these names:\n%s", off)
