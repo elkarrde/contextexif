@@ -31,9 +31,9 @@ func commandKeyPath(ext string) string {
 
 // commandValue is the launch command written to the command key's default
 // value: the quoted exe followed by the quoted single-file placeholder. Explorer
-// substitutes %1 with the clicked path; with MultiSelectModel=Document a
-// multi-select becomes one launch with each path as a separate argv entry, which
-// the app rejects with a single error dialog (main.go's one-path contract).
+// substitutes %1 with the clicked path. A multi-select still launches the exe
+// once per file, each with one path (MultiSelectModel=Document does not batch
+// them; see docs/DESIGN.md), so main.go's one-path check guards only the CLI.
 func commandValue(exe string) string {
 	return `"` + exe + `" "%1"`
 }

@@ -11,9 +11,10 @@
 //
 // Windows (the v1 target): per-user registry keys under
 // HKCU\Software\Classes\SystemFileAssociations\<ext>\shell\<Verb>, with
-// MultiSelectModel=Document so Explorer invokes the exe once with all selected
-// paths as argv. Registering only under .jpg/.jpeg is what makes the verb
-// absent on every other file type.
+// MultiSelectModel=Document. Despite the name this does not batch a selection:
+// Explorer launches the exe once per selected file (and hides the verb past 15
+// files) — see docs/DESIGN.md. Registering only under .jpg/.jpeg is what makes
+// the verb absent on every other file type.
 //
 // Linux/macOS have no single system API; see PlatformNote for the equivalents
 // (KDE ServiceMenus, Thunar/Nemo actions, macOS Services / Quick Actions).
