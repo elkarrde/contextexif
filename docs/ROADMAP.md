@@ -228,7 +228,7 @@ the HEIC and upstream-stripping traps, and the staging. Stages 1–3 (a spike, t
 read path, the screen) are a useful thing on their own; stage 4 is the one that
 decides how much of Android is still worth building.
 
-## Cross-repo — lens identification belongs elsewhere
+## Cross-repo — lens identification, now that the database exists
 
 Cameras that write a numeric lens ID (Pentax, Minolta/Sony, Nikon) are read no
 further than the number, on purpose: turning it into a name needs a per-maker
@@ -236,10 +236,64 @@ lookup table, the tables go stale with every lens released, and on this
 library's own files they are wrong — exiftool reads a Cosina 19-35 as a "Sigma
 30mm F1.4 DC HSM", Lightroom reads a Sigma 50-200 as a 70-200. **The
 iso3200.net system/camera/lens database is where that belongs** (decided
-2026-08-27); until it exists those photographs render no 🔭 line, which is the
-correct answer rather than a gap. Cameras that write the lens as *text*
+2026-08-27); until it can answer, those photographs render no 🔭 line, which is
+the correct answer rather than a gap. Cameras that write the lens as *text*
 (Panasonic, Canon) are already read — see `internal/meta/makernote.go`, where
 adding another such maker is a two-line change.
+
+**As of 2026-11-29 the database answers**, in two layers that differ in the one
+thing this app has always refused, the network. Neither is built here; kmd-exif
+(`../kmdexr`) built both first and is the reference for each.
+
+1. **Lens IDs in the name index — offline.** `geardb-names` v0.3.0 reads
+   `records[].lens_types`, and `Index.LensesByID(system, value)` returns every
+   lens that reports a number, the catalogue's default first. One system so
+   far, `minolta_a` (the Minolta/Sony A-mount MakerNote LensType): 287 rows,
+   about 135 with a default, 98 flagged `needs_review` where the number cannot
+   tell generations apart (catalogue releases `20261129-101251` and
+   `-183457`). It travels inside the embedded index, so nothing goes over a
+   network, and it no longer collides with the rule above — the table lives in
+   the catalogue, which is what the rule asked for. The work here: bump
+   `geardb-names` (contextexif is on v0.2.0) and refresh the index (ours is from
+   `20261107`); read the A-mount LensType tag, which `makernote.go` does not
+   read at all today; and decide what one number standing for several lenses
+   renders — the default always, the default only when it is not
+   `needs_review`, or nothing. Off by default like `canonical_names`, most
+   likely behind the same switch. Pentax and Nikon have no system in the index
+   yet, so for those bodies nothing changes. Size: small to moderate.
+2. **Owned gear through `/my/api/` — network, and a key.** `geardb-names`
+   v0.4.0's `myapi` reads `/my/api/lenses/` and `/my/api/cameras/` with a
+   per-program `i3k_…` Bearer key, every status included (a 2008 photograph may
+   be from a lens since sold). It settles which of a number's lenses the
+   photographer actually had, and the camera endpoint was built for
+   *this* app: a file says "Pentax MV", the owner has only ever had an MV1
+   (`iso3200-geardb/MY-API.md`, whose advice is to **offer the neighbour, never
+   apply it silently**). Three things to settle before any of it is built:
+   - **It would be this app's first network call.** **Decided 2026-11-29
+     (Neven): the app may go online, now that iso3200.net exists as a data
+     source — opt-in.** The shape that keeps the old promise mostly intact:
+     fetched on demand and cached in `%APPDATA%\contextexif\`, so opening a
+     window never waits on the network or fails without it. Two things ride on
+     the same channel. **Mount packs** — at download or install, pick the mounts
+     you shoot and fetch only their slice of the catalogue, so the data on disk
+     is what you could use and the app connects only when it has to; in effect
+     a cache, and a smaller one than the whole index compiled in. And the
+     **owned collection**, which has no local equivalent: without it the app
+     can only name the catalogue's default, so it is the most useful half for
+     anyone who opts in and builds their collection on iso3200.net. Reverse
+     geocoding stays out (`docs/DESIGN.md` §Location): that is a third party's
+     gazetteer, not this project's own data.
+   - **Where the key lives on Windows** — an owner-only file beside
+     `config.toml` (`myapi.SaveKey` / `LoadKey`) or Credential Manager — and how
+     it gets there, since the app has no settings window to paste it into
+     (§"a Settings editor" above).
+   - **`/my/api/` is reachable only from the home network** for now, behind the
+     Admin allow list while it is tested (`iso3200-geardb/CLAUDE.md`, open
+     items). A public route is a decision in that repo, not this one.
+
+   And one in the window: "offer, never apply" means a suggestion the user
+   accepts, and a row has no affordance for that today. Size: moderate, most of
+   it the decisions.
 
 ## Cross-repo — catalogue names (`canonical_names`)
 
