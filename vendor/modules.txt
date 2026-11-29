@@ -7,7 +7,7 @@ codeberg.org/elkarrde/exifscalpel/xmp
 ## explicit; go 1.16
 github.com/BurntSushi/toml
 github.com/BurntSushi/toml/internal
-# github.com/elkarrde/geardb-names v0.2.0
+# github.com/elkarrde/geardb-names v0.4.0
 ## explicit; go 1.22
 github.com/elkarrde/geardb-names
 # golang.org/x/sys v0.30.0

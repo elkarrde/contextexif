@@ -22,6 +22,8 @@ the reference first, so the server and every reader keep giving one answer.
 | `resolve.go` | `resolver.py` |
 | `suggest.go` | Python's `difflib.get_close_matches` |
 | `index.go` | `name_index.py`'s `ExportSource` |
+| `lenstypes.go` | `records[].lens_types` (`NAME-INDEX.md`): a lookup, no rule of the resolver's |
+| `myapi/` | a client for iso3200-geardb's `/my/api/` (`MY-API.md`); the only package that goes online, and only when called |
 
 ## Commands
 

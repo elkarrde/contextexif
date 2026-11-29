@@ -48,6 +48,40 @@ lens, _ := ix.Resolve(names.Lens, "Brightin Star 16mm F2.8", names.CameraHint(ca
 **Save `Slug`, not `ID`.** Ids are internal to one index. `ix.Record(kind, slug)` reads
 a saved choice back.
 
+## Lens IDs
+
+Some bodies write a number instead of a lens name: a Minolta/Sony A-mount body's
+MakerNote LensType. `LensesByID` gives the records that report it, the default first:
+
+```go
+for _, id := range ix.LensesByID(names.MinoltaA, 25961) {
+    fmt.Println(id.Lens.Name, id.IsDefault, id.NeedsReview)
+}
+// Minolta AF 28mm F2 true true
+// Minolta AF 28mm F2 RS false true
+```
+
+One number can stand for several lenses, so pick as `NAME-INDEX.md` says: the record
+in the photographer's own gear, if exactly one of them is there; else the one with
+`IsDefault`. `NeedsReview` means the number doesn't tell the lens's generations apart
+(original, New, RS, II) and the default is the simplest one: an assumption, so say so.
+A catch-all number ("Tamron Lens (255)") has records but no default.
+
+## A photographer's own gear: `myapi`
+
+Package `github.com/elkarrde/geardb-names/myapi` reads a photographer's gear from iso3200.net
+with the key they made at `/my/tokens/`: who they are, and the lenses they have had. Unlike
+`names` it goes on the network, and only when called. Read-only.
+
+```go
+c := &myapi.Client{Key: key, UserAgent: "kmd-exif/0.10.0"}
+me, err := c.Me(ctx)                              // whose key it is
+lenses, err := c.Lenses(ctx, "minolta-sony-a")    // every status; match on Lens (the slug)
+```
+
+`ErrUnauthorized` means the key was refused: ask for a new one. `SaveKey` / `LoadKey` keep the
+key in a file only its owner can read. The format is `MY-API.md` in the iso3200-geardb repo.
+
 ## Compatibility
 
 The format is `NAME-INDEX.md` in the iso3200-geardb repo. `Parse` refuses any format

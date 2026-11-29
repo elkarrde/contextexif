@@ -85,6 +85,8 @@ type Record struct {
 	Spec           *Spec  `json:"spec"`   // lens only
 	MountIDs       []int  `json:"mounts"` // camera only
 	BrandIDs       []int  `json:"brands"` // branded kinds only
+	// LensTypes are the lens-ID numbers bodies write for this lens; see LensesByID.
+	LensTypes []LensType `json:"lens_types"` // lens only
 }
 
 type manufacturer struct {
@@ -126,6 +128,7 @@ type Index struct {
 	designs       map[int]*Ref
 	aliases       map[string]map[string]aliasTarget
 	kinds         map[string]*kindIndex
+	lensTypes     map[lensTypeKey][]LensID
 }
 
 // Fingerprint identifies the index's content: two exports of an unchanged
@@ -289,6 +292,7 @@ func Parse(data []byte) (*Index, error) {
 		}
 		ix.kinds[kind] = k
 	}
+	ix.indexLensTypes()
 	return ix, nil
 }
 
