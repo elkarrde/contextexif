@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package account
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/elkarrde/geardb-names/myapi"
+)
+
+const goodKey = "i3k_" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ" // 43 characters
+
+// standIn is /my/api/ as MY-API.md describes it, for one key. requests counts
+// what reached it, which is how the tests prove what does not go online.
+func standIn(t *testing.T, requests *int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*requests++
+		if r.Header.Get("Authorization") != "Bearer "+goodKey {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/my/api/me/":
+			w.Write([]byte(`{"username":"tester","display_name":"Tester","token":"contextexif on the test box"}`))
+		case "/my/api/lenses/":
+			if r.URL.Query().Get("mount") != "" {
+				t.Errorf("the collection is fetched for every mount, got mount=%q", r.URL.Query().Get("mount"))
+			}
+			w.Write([]byte(`{"count":3,"lenses":[
+				{"id":1,"lens":"sony-dt-18-70mm-f35-56","name":"Sony DT 18–70mm F3.5–5.6","mount":"minolta-sony-a","status":"available","held":true},
+				{"id":2,"lens":"minolta-af-zoom-70210mm-f4","name":"Minolta AF Zoom 70–210mm F4","mount":"minolta-sony-a","status":"sold","held":false},
+				{"id":3,"lens":"sony-dt-18-55mm-f35-56-sam-ii","name":"Sony DT 18–55mm F3.5–5.6 SAM II","mount":"minolta-sony-a","status":"wishlist","held":false}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv(ServerEnv, srv.URL)
+	return srv
+}
+
+func TestLoginOwnsLogout(t *testing.T) {
+	var n int
+	standIn(t, &n)
+	a := &Account{Dir: t.TempDir(), UserAgent: "contextexif/test"}
+
+	if a.LoggedIn() || a.Owns()("sony-dt-18-70mm-f35-56") {
+		t.Fatal("a fresh account owns nothing")
+	}
+	c, err := a.Login(context.Background(), "  "+goodKey+"\n") // pasted with whitespace
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.User != "Tester" || len(c.Lenses) != 3 {
+		t.Errorf("cache = %+v", c)
+	}
+	if !a.LoggedIn() {
+		t.Error("the key was not saved")
+	}
+	owns := a.Owns()
+	for slug, want := range map[string]bool{
+		"sony-dt-18-70mm-f35-56":        true,  // available
+		"minolta-af-zoom-70210mm-f4":    true,  // sold: a photograph may be older than the sale
+		"sony-dt-18-55mm-f35-56-sam-ii": false, // wishlist: never had
+		"minolta-dt-18-70mm-f35-56":     false, // not in the collection
+	} {
+		if owns(slug) != want {
+			t.Errorf("Owns(%s) = %v, want %v", slug, !want, want)
+		}
+	}
+	if s := a.State(); !s.LoggedIn || s.Lenses != 3 || s.Had != 2 || s.User != "Tester" {
+		t.Errorf("state = %+v", s)
+	}
+
+	// Opening photographs reads the disk: nothing here goes online.
+	before := n
+	a.Owns()("sony-dt-18-70mm-f35-56")
+	a.State()
+	if n != before {
+		t.Errorf("reading the collection made %d requests", n-before)
+	}
+
+	if _, err := a.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n == before {
+		t.Error("Sync did not go online")
+	}
+
+	if err := a.Remember("minolta-dt-18-70mm-f35-56"); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := a.Logout(); err != nil || !removed {
+		t.Fatalf("Logout = %v, %v", removed, err)
+	}
+	if a.LoggedIn() || a.Owns()("sony-dt-18-70mm-f35-56") {
+		t.Error("logged out, the collection still counts")
+	}
+	if !a.Owns()("minolta-dt-18-70mm-f35-56") {
+		t.Error("logging out forgot the answers the photographer gave")
+	}
+}
+
+func TestLoginRefusals(t *testing.T) {
+	var n int
+	standIn(t, &n)
+	a := &Account{Dir: t.TempDir()}
+
+	if _, err := a.Login(context.Background(), "not a key"); !errors.Is(err, ErrNotAKey) {
+		t.Errorf("a malformed key: %v", err)
+	}
+	if n != 0 {
+		t.Error("a malformed key was sent to the server")
+	}
+
+	wrong := "i3k_" + strings.Repeat("x", 43)
+	_, err := a.Login(context.Background(), wrong)
+	if !errors.Is(err, myapi.ErrUnauthorized) || !strings.Contains(err.Error(), "/my/tokens/") {
+		t.Errorf("a refused key: %v (should name the key page)", err)
+	}
+	if a.LoggedIn() {
+		t.Error("a refused key was saved")
+	}
+	if _, err := os.Stat(filepath.Join(a.Dir, "collection.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("a refused key left a collection behind")
+	}
+	if _, err := a.Sync(context.Background()); !errors.Is(err, ErrNotLoggedIn) {
+		t.Errorf("Sync with no key: %v", err)
+	}
+}
+
+func TestRemember(t *testing.T) {
+	a := &Account{Dir: t.TempDir()}
+	for _, s := range []string{"b-lens", "a-lens", "b-lens", ""} {
+		if err := a.Remember(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ans, err := a.loadAnswers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(ans.Owned, ",") != "a-lens,b-lens" {
+		t.Errorf("answers = %v, want each once, sorted", ans.Owned)
+	}
+	if st := a.State(); st.Answers != 2 || st.LoggedIn {
+		t.Errorf("state = %+v", st)
+	}
+	info, err := os.Stat(filepath.Join(a.Dir, "lenses.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Errorf("lenses.json is %v, want owner-only", info.Mode().Perm())
+	}
+}

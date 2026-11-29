@@ -7,91 +7,221 @@
 package catalogue
 
 import (
+	"strings"
 	"testing"
 
 	names "github.com/elkarrde/geardb-names"
 )
 
-// LensByID against the embedded catalogue, with evidence written by hand so each
-// narrowing step is driven on its own. The fixtures in testdata/ cover the same
-// function end to end from real files; these reach the branches no photograph in
-// the library happens to take. They lean on catalogue rows (LensType 25551 and
-// 55), so a catalogue release that changes those rows will say so here.
-func TestLensByID(t *testing.T) {
+// IdentifyByID against the embedded catalogue, with evidence written by hand so
+// each narrowing step is driven on its own. The fixtures in testdata/ cover the
+// same function end to end from real files; these reach the branches no
+// photograph in the library happens to take. They lean on catalogue rows
+// (LensType 25551 and 55), so a catalogue release that changes those rows will
+// say so here.
+func TestIdentifyByID(t *testing.T) {
 	const dynax, slt = "KONICA MINOLTA DYNAX 7D", "SONY SLT-A55V"
-	beercan := "Minolta AF Zoom 70–210mm F4"
-	sam := "Sony DT 18–55mm F3.5–5.6 SAM"
+	const (
+		beercan  = "Minolta AF Zoom 70\u2013210mm F4"
+		sam      = "Sony DT 18\u201355mm F3.5\u20135.6 SAM"
+		samII    = "Sony DT 18\u201355mm F3.5\u20135.6 SAM II"
+		samSlug  = "sony-dt-18-55mm-f35-56-sam"
+		sigma752 = "Sigma 75\u2013200mm F2.8\u20133.5"
+	)
+	ownsSlugs := func(slugs ...string) func(string) bool {
+		return func(s string) bool {
+			for _, x := range slugs {
+				if x == s {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	slugOf := func(t *testing.T, id int, name string) string {
+		t.Helper()
+		ix, _ := index()
+		for _, r := range ix.LensesByID(names.MinoltaA, id) {
+			if display(r.Lens.Name) == name {
+				return r.Lens.Slug
+			}
+		}
+		t.Fatalf("no record %q for ID %d", name, id)
+		return ""
+	}
+	samIISlug := slugOf(t, 55, samII)
+	sigmaSlug := slugOf(t, 25551, sigma752)
+
 	tests := []struct {
 		name    string
 		e       LensEvidence
 		written string
-		want    string // "" means no name
+		owns    func(string) bool
+		want    string   // the settled name, or ""
+		choices []string // the names offered, in order, when not settled
 	}{
 		// 25551 is a Minolta 70-210mm F4 and three Sigmas (70-200 F2.8 twice,
 		// 75-200 F2.8-3.5). At 180mm all four are in range.
-		{"range alone leaves four", LensEvidence{ID: 25551, Camera: dynax, Focal: 180}, "", ""},
-		{"max aperture f/4 leaves the Minolta", LensEvidence{ID: 25551, Camera: dynax, Focal: 180, MaxAperture: 4}, "", beercan},
-		{"max aperture f/2.8 leaves two Sigmas, no default", LensEvidence{ID: 25551, Camera: dynax, Focal: 180, MaxAperture: 2.8}, "", ""},
-		{"LensInfo settles what the frame cannot", LensEvidence{ID: 25551, Camera: slt, Focal: 180, LensInfo: [4]float64{70, 210, 4, 4}}, "", beercan},
-		{"past every Sigma's long end", LensEvidence{ID: 25551, Camera: dynax, Focal: 210}, "", beercan},
+		{name: "range alone leaves four: ask, the default first",
+			e:       LensEvidence{ID: 25551, Camera: dynax, Focal: 180},
+			choices: []string{beercan, "Sigma 70\u2013200mm F2.8 EX APO IF", "Sigma 70\u2013200mm F2.8 EX DG APO", sigma752}},
+		{name: "the collection settles what the frame could not",
+			e: LensEvidence{ID: 25551, Camera: dynax, Focal: 180}, owns: ownsSlugs(sigmaSlug), want: sigma752},
+		{name: "max aperture f/4 leaves the Minolta",
+			e: LensEvidence{ID: 25551, Camera: dynax, Focal: 180, MaxAperture: 4}, want: beercan},
+		{name: "max aperture f/2.8 leaves two Sigmas",
+			e:       LensEvidence{ID: 25551, Camera: dynax, Focal: 180, MaxAperture: 2.8},
+			choices: []string{"Sigma 70\u2013200mm F2.8 EX APO IF", "Sigma 70\u2013200mm F2.8 EX DG APO"}},
+		{name: "LensInfo settles what the frame cannot",
+			e: LensEvidence{ID: 25551, Camera: slt, Focal: 180, LensInfo: [4]float64{70, 210, 4, 4}}, want: beercan},
+		{name: "past every Sigma's long end",
+			e: LensEvidence{ID: 25551, Camera: dynax, Focal: 210}, want: beercan},
 
-		// 55 is the SAM and the SAM II: same spec, both needs_review, SAM the default.
-		{"generations: the default", LensEvidence{ID: 55, Camera: dynax, Focal: 35}, "", sam},
+		// 55 is the SAM and the SAM II: same spec, so the evidence can't choose.
+		{name: "generations, nothing owned: ask",
+			e: LensEvidence{ID: 55, Camera: dynax, Focal: 35}, choices: []string{sam, samII}},
+		{name: "generations, one owned: that one",
+			e: LensEvidence{ID: 55, Camera: dynax, Focal: 35}, owns: ownsSlugs(samIISlug), want: samII},
+		{name: "generations, both owned: ask between them",
+			e: LensEvidence{ID: 55, Camera: dynax, Focal: 35}, owns: ownsSlugs(samSlug, samIISlug), choices: []string{sam, samII}},
+		{name: "owning an unrelated lens settles nothing",
+			e: LensEvidence{ID: 55, Camera: dynax, Focal: 35}, owns: ownsSlugs(sigmaSlug), choices: []string{sam, samII}},
 
-		// The written name replaces only when it agrees.
-		{"agrees with the short form", LensEvidence{ID: 25551, Camera: slt, Focal: 210}, "70-210mm F4", beercan},
-		{"disagrees on focal length", LensEvidence{ID: 25551, Camera: slt, Focal: 210}, "75-200mm F2.8-3.5", ""},
-		{"no spec to compare", LensEvidence{ID: 25551, Camera: slt, Focal: 210}, "Sigma Lens", ""},
+		// The written name narrows, and only what agrees with it is named.
+		{name: "agrees with the short form",
+			e: LensEvidence{ID: 25551, Camera: slt, Focal: 180}, written: "70-210mm F4", want: beercan},
+		{name: "disagrees with every record", e: LensEvidence{ID: 25551, Camera: slt, Focal: 210}, written: "50mm F1.7"},
+		{name: "no spec to compare", e: LensEvidence{ID: 25551, Camera: slt, Focal: 210}, written: "Sigma Lens"},
 
 		// Guards.
-		{"no AF lens", LensEvidence{ID: 65535, Camera: dynax}, "", ""},
-		{"a body the catalogue doesn't know", LensEvidence{ID: 55, Camera: "Sony D6503"}, "", ""},
-		{"a body of another mount", LensEvidence{ID: 55, Camera: "NIKON D800"}, "", ""},
-		{"a number no record reports", LensEvidence{ID: 12345, Camera: dynax}, "", ""},
+		{name: "no AF lens", e: LensEvidence{ID: 65535, Camera: dynax}},
+		{name: "a body the catalogue doesn't know", e: LensEvidence{ID: 55, Camera: "Sony D6503"}},
+		{name: "a body of another mount", e: LensEvidence{ID: 55, Camera: "NIKON D800"}},
+		{name: "a number no record reports", e: LensEvidence{ID: 12345, Camera: dynax}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.e.System = names.MinoltaA
-			got, ok := LensByID(tt.e, tt.written)
-			if ok != (tt.want != "") || got != tt.want {
-				t.Errorf("LensByID = %q, %v; want %q", got, ok, tt.want)
+			got := IdentifyByID(tt.e, tt.written, tt.owns)
+			if got.Name != tt.want {
+				t.Errorf("Name = %q, want %q", got.Name, tt.want)
+			}
+			var offered []string
+			for _, c := range got.Choices {
+				offered = append(offered, c.Name)
+				if c.Slug == "" {
+					t.Errorf("choice %q has no slug to remember it by", c.Name)
+				}
+			}
+			if strings.Join(offered, " | ") != strings.Join(tt.choices, " | ") {
+				t.Errorf("Choices = %q, want %q", offered, tt.choices)
 			}
 		})
 	}
 }
 
-// choose's second rule, on rows written by hand: no catalogue row today pairs a
-// default with a same-spec lens *not* flagged needs_review, but that is exactly
-// the case the rule exists to refuse — two different lenses that happen to
-// share a spec, with nothing to say one is a generation of the other.
-func TestChoose(t *testing.T) {
-	f := func(v float64) *float64 { return &v }
-	spec := &names.Spec{FocalMin: f(50), ApertureMax: f(1.7)}
-	other := &names.Spec{FocalMin: f(50), ApertureMax: f(1.4)}
-	row := func(name string, s *names.Spec, def, review bool) names.LensID {
-		return names.LensID{Lens: &names.Record{Name: name, Spec: s},
-			LensType: names.LensType{IsDefault: def, NeedsReview: review}}
+// IdentifyName on the case that asked for it: "18-70" on an A55, which names no
+// catalogue record but fits two A-mount lenses by spec.
+func TestIdentifyName(t *testing.T) {
+	const a55 = "SONY SLT-A55V"
+	got := IdentifyName("18-70", a55, nil)
+	want := "Konica Minolta AF DT 18\u201370mm F3.5\u20135.6 D | Sony DT 18\u201370mm F3.5\u20135.6"
+	var offered []string
+	for _, c := range got.Choices {
+		offered = append(offered, c.Name)
+	}
+	if got.Settled() || strings.Join(offered, " | ") != want {
+		t.Fatalf("18-70 on an A55 = %+v, want %s", got, want)
+	}
+	sony := got.Choices[1]
+	owned := IdentifyName("18-70", "SONY SLT-A55V", func(s string) bool { return s == sony.Slug })
+	if owned.Name != sony.Name {
+		t.Errorf("owning the Sony: %+v", owned)
+	}
+	for _, tt := range []struct{ raw, camera string }{
+		{"EF50mm f/1.4 USM", "Canon EOS 5D Mark II"}, // resolves: Canonicalise's business
+		{"Nothing like a lens", a55},
+		{"", a55},
+		{"Photoline AF Wide II 24mm F2.8", "PENTAX K-5"}, // named, just not in the catalogue: never a spec search
+		{"50mm F1.7 Helios", a55},                        // a spec, then a name: not a bare spec either
+		{"18-70mm kit lens", a55},                        // the same where two lenses share the range: only the guard stops it
+		{"50", a55},                                      // a bare number is not a focal length
+		{"44-2", a55},                                    // nor is a model number shaped like a range
+		{"18-70", "?"},                                   // no camera, no mount to search
+		{"18-70", ""},
+	} {
+		if got := IdentifyName(tt.raw, tt.camera, nil); got.Settled() || got.Choices != nil {
+			t.Errorf("%q on %q: want nothing, got %+v", tt.raw, tt.camera, got)
+		}
+	}
+
+	// The aperture, when written, narrows the spec search too.
+	for _, raw := range []string{"18-70mm F3.5-5.6", "18-70mm f/3.5-5.6"} {
+		if got := IdentifyName(raw, a55, nil); len(got.Choices) != 2 {
+			t.Errorf("%q: %+v, want the same two", raw, got)
+		}
+	}
+	if got := IdentifyName("18-70mm F4", a55, nil); got.Settled() || got.Choices != nil {
+		t.Errorf("no A-mount 18-70mm F4 exists: %+v", got)
+	}
+	// A written f-number is exact: F1.7 is not an F1.8 lens.
+	for _, c := range IdentifyName("50mm F1.7", a55, nil).Choices {
+		if strings.Contains(c.Name, "F1.8") {
+			t.Errorf("50mm F1.7 offered %q", c.Name)
+		}
+	}
+}
+
+// A spec search that finds one lens asks about it rather than naming it — unless
+// the photographer owns it.
+func TestIdentifyNameOneMatch(t *testing.T) {
+	const a55 = "SONY SLT-A55V"
+	got := IdentifyName("70-210mm F4", a55, nil)
+	if got.Settled() || len(got.Choices) != 1 {
+		t.Fatalf("70-210mm F4 on an A55 = %+v, want one choice", got)
+	}
+	slug := got.Choices[0].Slug
+	if owned := IdentifyName("70-210mm F4", a55, func(s string) bool { return s == slug }); !owned.Settled() {
+		t.Errorf("owning it should settle it: %+v", owned)
+	}
+}
+
+// settle's rules on records written by hand, so each is driven without leaning
+// on what the catalogue happens to hold.
+func TestSettle(t *testing.T) {
+	rec := func(slug string) *names.Record { return &names.Record{Slug: slug, Name: strings.ToUpper(slug)} }
+	a, b, c := rec("a"), rec("b"), rec("c")
+	owns := func(slugs ...string) func(string) bool {
+		return func(s string) bool { return strings.Contains(strings.Join(slugs, ","), s) }
+	}
+	many := make([]*names.Record, maxChoices+1)
+	for i := range many {
+		many[i] = rec(string(rune('d' + i)))
 	}
 	tests := []struct {
-		name string
-		rows []names.LensID
-		want string
+		name    string
+		recs    []*names.Record
+		owns    func(string) bool
+		want    string
+		choices string
 	}{
-		{"one row", []names.LensID{row("A", spec, false, false)}, "A"},
-		{"a flagged generation", []names.LensID{row("A", spec, true, true), row("A II", spec, false, true)}, "A"},
-		{"same spec, not flagged", []names.LensID{row("A", spec, true, false), row("B", spec, false, false)}, ""},
-		{"flagged, other spec", []names.LensID{row("A", spec, true, true), row("B", other, false, true)}, ""},
-		{"no default", []names.LensID{row("A", spec, false, true), row("A II", spec, false, true)}, ""},
+		{"one", []*names.Record{a}, nil, "A", ""},
+		{"one, repeated", []*names.Record{a, a}, nil, "A", ""},
+		{"none owned", []*names.Record{a, b, c}, nil, "", "A,B,C"},
+		{"one owned", []*names.Record{a, b, c}, owns("b"), "B", ""},
+		{"two owned", []*names.Record{a, b, c}, owns("a", "c"), "", "A,C"},
+		{"too many to ask", many, nil, "", ""},
+		{"none", nil, nil, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := choose(tt.rows)
-			name := ""
-			if ok {
-				name = got.Lens.Name
+			got := settle(tt.recs, tt.owns, true)
+			var offered []string
+			for _, ch := range got.Choices {
+				offered = append(offered, ch.Name)
 			}
-			if name != tt.want {
-				t.Errorf("choose = %q, want %q", name, tt.want)
+			if got.Name != tt.want || strings.Join(offered, ",") != tt.choices {
+				t.Errorf("settle = %q / %q, want %q / %q", got.Name, offered, tt.want, tt.choices)
 			}
 		})
 	}

@@ -114,18 +114,40 @@ func run(path string) error {
 	}
 	nameTheOwner(&cfg.Attribution)
 
-	fields, err := meta.Resolve(data, cfg)
+	acct := theAccount()
+	read := func() ([]ui.Line, error) {
+		var owns func(string) bool
+		if acct != nil {
+			owns = acct.Owns()
+		}
+		res, err := meta.Analyse(data, cfg, owns)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+		return presentable(cfg, res), nil
+	}
+	lines, err := read()
 	if err != nil {
-		return fmt.Errorf("parse %s: %w", path, err)
+		return err
 	}
 
-	return ui.Present(ui.Request{
+	req := ui.Request{
 		FileName:   filepath.Base(path),
 		Version:    version,
-		Lines:      presentable(render.Lines(cfg, fields)),
+		Lines:      lines,
 		CopyOnOpen: cfg.General.CopiesOnOpen(),
 		Settings:   func() error { return openSettings(cfg) },
-	})
+	}
+	if acct != nil {
+		req.Picked = acct.Remember
+		req.Account = accountUI(acct, func() []ui.Line {
+			if l, err := read(); err == nil {
+				return l
+			}
+			return nil
+		})
+	}
+	return ui.Present(req)
 }
 
 // nameTheOwner fills in who "you" are when the configuration does not say.
@@ -152,17 +174,58 @@ func nameTheOwner(a *contextexif.Attribution) {
 	}
 }
 
-// presentable turns the rendered lines into the window's rows. The two types
+// presentable turns a read photograph into the window's rows. The two types
 // are deliberately separate — render knows about sections, ui knows about rows,
 // and neither imports the other — so this is where one becomes the other.
-func presentable(lines []render.Line) []ui.Line {
+//
+// A field the catalogue could not settle becomes radio buttons under the row
+// of the section that shows it. Each choice carries the whole row as it would
+// read with that lens, rendered here, so the window only swaps text and never
+// needs to know what a section or a joiner is.
+func presentable(cfg contextexif.Config, res *meta.Result) []ui.Line {
+	lines := render.Lines(cfg, res.Fields)
 	out := make([]ui.Line, 0, len(lines))
 	for _, l := range lines {
 		out = append(out, ui.Line{
 			Text: l.Text, Checked: l.Checked, Unset: l.Unset, Tooltip: l.Label,
 		})
 	}
+	for field, choices := range res.Questions {
+		i := sectionShowing(cfg, lines, field)
+		if i < 0 {
+			continue // no section renders this field: nothing to ask about
+		}
+		for _, c := range choices {
+			alt := make(map[string]string, len(res.Fields))
+			for k, v := range res.Fields {
+				alt[k] = v
+			}
+			alt[field] = c.Name
+			for _, l := range render.Lines(cfg, alt) {
+				if l.Key == lines[i].Key {
+					out[i].Choices = append(out[i].Choices, ui.Choice{Label: c.Name, Text: l.Text, Key: c.Slug})
+				}
+			}
+		}
+	}
 	return out
+}
+
+// sectionShowing is the index of the line whose section renders field, or -1.
+func sectionShowing(cfg contextexif.Config, lines []render.Line, field string) int {
+	for i, l := range lines {
+		for _, s := range cfg.Sections {
+			if s.Key != l.Key {
+				continue
+			}
+			for _, f := range s.Fields {
+				if f == field {
+					return i
+				}
+			}
+		}
+	}
+	return -1
 }
 
 // openSettings backs the window's Settings button: make sure a config.toml

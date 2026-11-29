@@ -255,21 +255,21 @@ func TestFixtures(t *testing.T) {
 			absent: []string{"🔭", "PENTAX-FA", "28-70"},
 		},
 		{
-			// A-mount lens IDs, with canonical_names at its default (off): the
-			// number is not read, so the lens line is exactly what it was
-			// before the catalogue could name it. TestLensFromID turns it on.
-			file:   "lens-id-frame.jpg",
-			want:   []string{"📷: KONICA MINOLTA DYNAX 7D"},
-			absent: []string{"🔭"},
+			// A-mount lens IDs, with identify_gear at its default (on) and
+			// nothing owned. TestIdentifyGear covers the rest.
+			file: "lens-id-frame.jpg",
+			want: []string{"🔭: Minolta AF Zoom 70–210mm F4"}, // 210mm is past every Sigma's range
 		},
 		{
+			// LensType 55: the SAM or the SAM II, which no evidence separates.
+			// Nothing owned, so no lens line: the window asks instead.
 			file:   "lens-id-generations.jpg",
 			want:   []string{"📷: KONICA MINOLTA DYNAX 7D"},
 			absent: []string{"🔭"},
 		},
 		{
 			file: "lens-id-sony.jpg",
-			want: []string{"🔭: 50mm F1.7"}, // the camera's own short form
+			want: []string{"🔭: Minolta AF 50mm F1.7"}, // replaces the camera's "50mm F1.7"
 		},
 		{
 			file: "lens-id-human.jpg",
@@ -481,67 +481,97 @@ func TestCanonicalNames(t *testing.T) {
 	}
 }
 
-// TestLensFromID covers the A-mount lens ID (catalogue.LensByID) with
-// canonical_names on, one fixture per way the number can come out: settled by
-// the frame, settled by the catalogue's default among generations, replacing the
-// short name a Sony body writes — and the bodies that must stay blank.
-func TestLensFromID(t *testing.T) {
+// TestIdentifyGear covers identify_gear end to end, through Analyse: each way a
+// lens comes out of a photograph — named by its lens ID, asked about, settled by
+// a lens the photographer owns, left as a person wrote it — and the switches
+// that turn it off.
+func TestIdentifyGear(t *testing.T) {
+	const (
+		samSlug   = "sony-dt-18-55mm-f35-56-sam"
+		samIISlug = "sony-dt-1855mm-f3556-sam-ii"
+	)
+	owning := func(slugs ...string) func(string) bool {
+		return func(s string) bool {
+			for _, x := range slugs {
+				if x == s {
+					return true
+				}
+			}
+			return false
+		}
+	}
 	tests := []struct {
-		file, want string
-		absent     string
+		name, file string
+		owns       func(string) bool
+		lens       string   // the Lens field afterwards ("" for none)
+		ask        []string // the slugs the window would offer
 	}{
-		// LensType 25551: a Minolta and three Sigmas; 210mm is past every Sigma's range.
-		{file: "lens-id-frame.jpg", want: "🔭: Minolta AF Zoom 70\u2013210mm F4", absent: "Sigma"},
-		// LensType 55: SAM and SAM II, same spec; the catalogue's default.
-		{file: "lens-id-generations.jpg", want: "🔭: Sony DT 18\u201355mm F3.5\u20135.6 SAM\n", absent: "SAM II"},
-		// LensType 25501 behind Sony's header; agrees with "50mm F1.7", so replaces it.
-		{file: "lens-id-sony.jpg", want: "🔭: Minolta AF 50mm F1.7"},
-		// A person's lens wins over the number, whatever the catalogue says.
-		{file: "lens-id-human.jpg", want: "🔭: Minolta 70-210 F4 \"Beercan\"", absent: "AF Zoom"},
-		// A Pentax writes a number too, but the catalogue has no Pentax system.
-		{file: "lens-makernote-numeric.jpg", absent: "🔭"},
-		// No MakerNote at all: the same Dynax 7D frame as lens-id-generations.
-		{file: "two-word-maker.jpg", absent: "🔭"},
+		{name: "the frame settles a lens ID", file: "lens-id-frame.jpg", lens: "Minolta AF Zoom 70–210mm F4"},
+		{name: "generations: asked", file: "lens-id-generations.jpg", ask: []string{samSlug, samIISlug}},
+		{name: "generations: the one owned", file: "lens-id-generations.jpg", owns: owning(samIISlug),
+			lens: "Sony DT 18–55mm F3.5–5.6 SAM II"},
+		{name: "generations: both owned, asked between them", file: "lens-id-generations.jpg",
+			owns: owning(samSlug, samIISlug), ask: []string{samSlug, samIISlug}},
+		{name: "a Sony's short form replaced", file: "lens-id-sony.jpg", lens: "Minolta AF 50mm F1.7"},
+		{name: "a person's lens wins over the number", file: "lens-id-human.jpg", lens: `Minolta 70-210 F4 "Beercan"`},
+		// No MakerNote, so no number: the camera's "50mm F1.7" is a bare spec,
+		// which on the A-mount is the original AF 50mm F1.7 or its RS.
+		{name: "a bare spec: asked", file: "gps-long-exposure.jpg", lens: "50mm F1.7",
+			ask: []string{"minolta-af-50mm-f17", "minolta-af-50mm-f17-rs"}},
+		{name: "a bare spec: the one owned", file: "gps-long-exposure.jpg", owns: owning("minolta-af-50mm-f17-rs"),
+			lens: "Minolta AF 50mm F1.7 RS"},
+		{name: "a Pentax number is not read", file: "lens-makernote-numeric.jpg"},
+		{name: "a named lens the catalogue lacks is left alone", file: "digital-exif-filter.jpg",
+			lens: "Photoline AF Wide II 24mm F2.8"},
 	}
 	cfg := testConfig(t)
-	cfg.General.CanonicalNames = true
 	for _, tt := range tests {
-		t.Run(tt.file, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			data, err := os.ReadFile(filepath.Join("testdata", tt.file))
 			if err != nil {
 				t.Fatal(err)
 			}
-			fields, err := meta.Resolve(data, cfg)
+			res, err := meta.Analyse(data, cfg, tt.owns)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := render.Block(cfg, fields)
-			if tt.want != "" && !strings.Contains(got, tt.want) {
-				t.Errorf("block is missing %q\n--- got\n%s", tt.want, got)
+			if got := res.Fields["Lens"]; got != tt.lens {
+				t.Errorf("Lens = %q, want %q", got, tt.lens)
 			}
-			if tt.absent != "" && strings.Contains(got, tt.absent) {
-				t.Errorf("block unexpectedly contains %q\n--- got\n%s", tt.absent, got)
+			var asked []string
+			for _, c := range res.Questions["Lens"] {
+				asked = append(asked, c.Slug)
+			}
+			if strings.Join(asked, " ") != strings.Join(tt.ask, " ") {
+				t.Errorf("asks %q, want %q", asked, tt.ask)
 			}
 		})
 	}
 
-	// The number is a standard-EXIF source: enable_exif_fallback = false keeps
-	// it out, as it keeps out LensModel.
-	t.Run("exif fallback off", func(t *testing.T) {
-		data, err := os.ReadFile(filepath.Join("testdata", "lens-id-frame.jpg"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		off := cfg
-		off.General.EnableExifFallback = false
-		fields, err := meta.Resolve(data, off)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := render.Block(off, fields); strings.Contains(got, "🔭") {
-			t.Errorf("a lens line with enable_exif_fallback = false:\n%s", got)
-		}
-	})
+	// Both switches keep the catalogue out. identify_gear = false is the app as
+	// it was before; enable_exif_fallback = false keeps the number out, since
+	// MakerNote is standard EXIF, as it keeps out LensModel.
+	off := false
+	for name, cfg := range map[string]contextexif.Config{
+		"identify_gear off":        func() contextexif.Config { c := testConfig(t); c.General.IdentifyGear = &off; return c }(),
+		"enable_exif_fallback off": func() contextexif.Config { c := testConfig(t); c.General.EnableExifFallback = false; return c }(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, f := range []string{"lens-id-frame.jpg", "lens-id-generations.jpg"} {
+				data, err := os.ReadFile(filepath.Join("testdata", f))
+				if err != nil {
+					t.Fatal(err)
+				}
+				res, err := meta.Analyse(data, cfg, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.Fields["Lens"] != "" || res.Questions != nil {
+					t.Errorf("%s: lens %q, questions %v", f, res.Fields["Lens"], res.Questions)
+				}
+			}
+		})
+	}
 }
 
 // TestGPSLocation covers the location_from_gps modes against the one fixture

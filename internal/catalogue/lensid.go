@@ -7,9 +7,16 @@
 package catalogue
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
+	"strings"
+	"sync"
 
 	names "github.com/elkarrde/geardb-names"
 )
@@ -49,40 +56,59 @@ const (
 	apertureTol = 0.15
 )
 
-// LensByID names the lens behind a lens-ID number, or reports that it can't.
+// writtenApertureTol is for an f-number someone wrote down rather than one a
+// body measured: ExifTool's 0.15 exists to absorb the rounding of an APEX value,
+// and applied to text it makes "F1.7" match an F1.8 lens. Written numbers are
+// what the maker printed, so only float noise is allowed.
+const writtenApertureTol = 0.01
+
+// Choice is one lens the window can offer when the photograph leaves several
+// open: the catalogue's name, as shown, and its slug, which is how an answer is
+// remembered.
+type Choice struct{ Name, Slug string }
+
+// Identified is what the catalogue makes of a lens. Name set: the lens is
+// settled, and Name replaces what the file wrote. Choices set: it is not, and
+// the window asks, the file's own value standing until someone picks. Neither:
+// the catalogue has nothing to say, and the file's value stands.
+type Identified struct {
+	Name, Slug string
+	Choices    []Choice
+}
+
+// Settled reports whether the catalogue named the lens.
+func (id Identified) Settled() bool { return id.Name != "" }
+
+// maxChoices is the most lenses the window will ask between. More than that and
+// the photograph has said too little for a question to be worth reading: the
+// file's value stands, as it did before the catalogue could name anything.
+const maxChoices = 6
+
+// IdentifyByID names the lens behind a lens-ID number, or says what it could be.
 //
 // The catalogue's records for the number are narrowed by the photograph's own
-// evidence (LensInfo, then this frame's focal length and max aperture, each
-// step applied only when it leaves something). Then a name is given in two
-// cases only:
+// evidence — LensInfo, then this frame's focal length and max aperture, each
+// step applied only when it leaves something — and by the lens name the camera
+// itself wrote (EXIF LensModel), if it wrote one: a Sony body writes the short
+// form ("50mm F1.7"), and only the records it agrees with on focal length and
+// aperture stay. A written name that agrees with none of them, or has no spec to
+// compare, means the number is not used at all. What is left is settled as
+// settle says.
 //
-//   - one record is left; or
-//   - several are left, one is the catalogue's default for the number, and
-//     every other is flagged needs_review with the default's spec — the
-//     generations of one lens (SAM and SAM II, original and RS) that no number
-//     tells apart, where the catalogue's owner chose the simplest as the name.
-//
-// Anything else — a Minolta against a Sigma the frame cannot rule out — names
-// nothing: a wrong lens in a caption is worse than none.
-//
-// written is the lens name the camera itself wrote (EXIF LensModel), or "". A
-// Sony body writes the short form ("50mm F1.7"), and the catalogue's name
-// replaces it only when the two agree on focal length and aperture; a written
-// name with no spec to compare is kept.
-func LensByID(e LensEvidence, written string) (string, bool) {
+// owns reports whether the photographer has had a lens, by slug; nil owns
+// nothing.
+func IdentifyByID(e LensEvidence, written string, owns func(slug string) bool) Identified {
 	if e.ID == noLens {
-		return "", false
+		return Identified{}
 	}
 	ix, err := index()
 	if err != nil || !bodyOf(ix, e.Camera, systemMount[e.System]) {
-		return "", false
+		return Identified{}
 	}
-	cands := ix.LensesByID(e.System, e.ID)
-	if len(cands) == 0 {
-		return "", false
+	cur := ix.LensesByID(e.System, e.ID)
+	if len(cur) == 0 {
+		return Identified{}
 	}
-
-	cur := cands
 	narrow := func(next []names.LensID) {
 		if len(next) > 0 && len(next) < len(cur) {
 			cur = next
@@ -92,15 +118,209 @@ func LensByID(e LensEvidence, written string) (string, bool) {
 		narrow(byLensInfo(cur, e.LensInfo))
 	}
 	narrow(byFrame(cur, e.Focal, e.MaxAperture))
+	if written != "" {
+		var agreeing []names.LensID
+		for _, c := range cur {
+			if agrees(written, c.Lens.Spec) {
+				agreeing = append(agreeing, c)
+			}
+		}
+		if len(agreeing) == 0 {
+			return Identified{}
+		}
+		cur = agreeing
+	}
+	recs := make([]*names.Record, len(cur))
+	for i, c := range cur {
+		recs[i] = c.Lens
+	}
+	return settle(recs, owns, true)
+}
 
-	pick, ok := choose(cur)
-	if !ok {
-		return "", false
+// IdentifyName settles a lens name that fits several catalogue lenses — "18-70"
+// on an A55 is a Minolta DT 18-70mm or a Sony — by the lenses the photographer
+// owns, or offers them. The camera, as the file names it, narrows the lenses to
+// its mount first. A name that lands on one record, or on none, is not this
+// function's business: Canonicalise respells the first, and the second stays as
+// written.
+func IdentifyName(raw, camera string, owns func(slug string) bool) Identified {
+	ix, err := index()
+	if err != nil || raw == "" {
+		return Identified{}
 	}
-	if written != "" && !agrees(written, pick.Lens.Spec) {
-		return "", false
+	var hint *names.Hint
+	if res, err := ix.Resolve(names.Camera, camera, nil); err == nil {
+		hint = names.CameraHint(res.Match)
 	}
-	return display(pick.Lens.Name), true
+	res, err := ix.Resolve(names.Lens, raw, hint)
+	if err != nil {
+		return Identified{}
+	}
+	switch {
+	case res.Status == names.StatusAmbiguous && len(res.Candidates) >= 2:
+		return settle(res.Candidates, owns, true)
+	case res.Status == names.StatusUnknown && res.Match == nil:
+		// A bare spec ("18-70", "50mm F1.7") names no record, but the camera's
+		// mount and the spec together may name a few. One such lens is still
+		// asked about rather than named: a third-party lens the catalogue lacks
+		// would look like the only match.
+		return settle(bySpec(raw, cameraMounts(ix, camera)), owns, false)
+	}
+	return Identified{}
+}
+
+// cameraMounts is the mounts of the body camera resolves to; nil when it
+// resolves to none, or to one with no mount on record.
+func cameraMounts(ix *names.Index, camera string) []int {
+	res, err := ix.Resolve(names.Camera, camera, nil)
+	if err != nil || !res.Resolved() {
+		return nil
+	}
+	return res.Match.MountIDs
+}
+
+// bareSpec is a lens name that is nothing but a spec — "18-70", "18-70mm",
+// "50mm F1.7", "70-210mm f/4" — with no maker or model in it to resolve.
+var bareSpec = regexp.MustCompile(`^(?i)\s*\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?\s*(?:mm)?(?:\s*(?:f\s*/?|1:)\s*\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?)?\s*$`)
+
+var (
+	specFocal = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?`)
+	specFNum  = regexp.MustCompile(`(?i)(?:f\s*/?|1:)\s*(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*$`)
+)
+
+// bySpec finds the lenses on mounts whose spec is the one raw spells out: the
+// focal length or range, and the widest apertures when raw gives them. Only a
+// bare spec is searched, and only a range or a length marked "mm" counts as one
+// — "50" alone could be anything.
+func bySpec(raw string, mounts []int) []*names.Record {
+	if len(mounts) == 0 || !bareSpec.MatchString(raw) {
+		return nil
+	}
+	fm := specFocal.FindStringSubmatch(raw)
+	if fm == nil || (fm[2] == "" && !strings.Contains(strings.ToLower(raw), "mm")) {
+		return nil
+	}
+	num := func(v string) float64 { n, _ := strconv.ParseFloat(v, 64); return n }
+	fMin, fMax := num(fm[1]), num(fm[1])
+	if fm[2] != "" {
+		fMax = num(fm[2]) // "44-2", backwards, matches no lens's range
+	}
+	var apShort, apLong float64
+	if am := specFNum.FindStringSubmatch(raw); am != nil {
+		apShort, apLong = num(am[1]), num(am[1])
+		if am[2] != "" {
+			apLong = num(am[2])
+		}
+	}
+	recs, err := lensRecords()
+	if err != nil {
+		return nil
+	}
+	onMount := map[int]bool{}
+	for _, m := range mounts {
+		onMount[m] = true
+	}
+	var out []*names.Record
+	for _, r := range recs {
+		if r.MountID == nil || !onMount[*r.MountID] {
+			continue
+		}
+		s, ok := specOf(r.Spec)
+		if !ok || math.Abs(s.focalMin-fMin) > focalTol || math.Abs(s.focalMax-fMax) > focalTol {
+			continue
+		}
+		if apShort > 0 && (math.Abs(s.apShort-apShort) > writtenApertureTol || math.Abs(s.apLong-apLong) > writtenApertureTol) {
+			continue
+		}
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// lensRecords is every lens record in the embedded index. geardb-names resolves
+// names but has no way to list records, and a spec search needs the list, so
+// this reads the lens kind out of the same copy — format version 1 only, the one
+// geardb-names reads. Parsed on first use, like the index itself.
+var lensRecords = sync.OnceValues(func() ([]*names.Record, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(embedded))
+	if err != nil {
+		return nil, err
+	}
+	var f struct {
+		Version int `json:"version"`
+		Kinds   struct {
+			Lens struct {
+				Records []*names.Record `json:"records"`
+			} `json:"lens"`
+		} `json:"kinds"`
+	}
+	if err := json.NewDecoder(zr).Decode(&f); err != nil {
+		return nil, err
+	}
+	if f.Version != 1 {
+		return nil, fmt.Errorf("catalogue: name index version %d, want 1", f.Version)
+	}
+	return f.Kinds.Lens.Records, nil
+})
+
+// settle decides what the window does with the lenses the evidence left, in the
+// order the photographer asked for (2026-11-30):
+//
+//   - one lens left: that one, when trustOne — the evidence was a lens ID or a
+//     resolved name. A spec search's single match is asked about instead;
+//   - several, exactly one of them owned: that one — the collection, or an
+//     answer given before, confirms it;
+//   - several owned: ask between those;
+//   - none owned: ask between them all.
+//
+// So the catalogue's default for a lens ID never names a lens on its own: it
+// only leads the list.
+func settle(recs []*names.Record, owns func(string) bool, trustOne bool) Identified {
+	recs = uniqueRecords(recs)
+	if len(recs) == 0 {
+		return Identified{}
+	}
+	if len(recs) == 1 && trustOne {
+		return Identified{Name: display(recs[0].Name), Slug: recs[0].Slug}
+	}
+	var mine []*names.Record
+	if owns != nil {
+		for _, r := range recs {
+			if owns(r.Slug) {
+				mine = append(mine, r)
+			}
+		}
+	}
+	switch {
+	case len(mine) == 1:
+		return Identified{Name: display(mine[0].Name), Slug: mine[0].Slug}
+	case len(mine) > 1:
+		recs = mine
+	}
+	if len(recs) > maxChoices {
+		return Identified{}
+	}
+	out := Identified{Choices: make([]Choice, len(recs))}
+	for i, r := range recs {
+		out.Choices[i] = Choice{Name: display(r.Name), Slug: r.Slug}
+	}
+	return out
+}
+
+// uniqueRecords drops repeats, keeping the first: one lens can report a number
+// under two ExifTool names, and LensesByID then lists its record twice.
+func uniqueRecords(recs []*names.Record) []*names.Record {
+	seen := map[string]bool{}
+	var out []*names.Record
+	for _, r := range recs {
+		if r == nil || seen[r.Slug] {
+			continue
+		}
+		seen[r.Slug] = true
+		out = append(out, r)
+	}
+	return out
 }
 
 // bodyOf reports whether camera resolves to one catalogue body taking mount.
@@ -119,38 +339,6 @@ func bodyOf(ix *names.Index, camera, mount string) bool {
 		}
 	}
 	return false
-}
-
-// choose applies the two naming rules in LensByID's comment to what the
-// evidence left.
-func choose(cur []names.LensID) (names.LensID, bool) {
-	if len(cur) == 1 {
-		return cur[0], true
-	}
-	var def *names.LensID
-	for i := range cur {
-		if cur[i].IsDefault {
-			def = &cur[i]
-			break
-		}
-	}
-	if def == nil {
-		return names.LensID{}, false
-	}
-	ds, ok := specOf(def.Lens.Spec)
-	if !ok {
-		return names.LensID{}, false
-	}
-	for _, c := range cur {
-		if c.Lens == def.Lens {
-			continue
-		}
-		cs, ok := specOf(c.Lens.Spec)
-		if !c.NeedsReview || !ok || cs != ds {
-			return names.LensID{}, false
-		}
-	}
-	return *def, true
 }
 
 // spec is a record's spec flattened: focal range, and the widest f-number at
@@ -268,5 +456,5 @@ func agrees(written string, rs *names.Spec) bool {
 	}
 	w := spec{num(fm[1], ""), num(fm[2], fm[1]), num(am[1], ""), num(am[2], am[1])}
 	return math.Abs(w.focalMin-s.focalMin) <= focalTol && math.Abs(w.focalMax-s.focalMax) <= focalTol &&
-		math.Abs(w.apShort-s.apShort) <= apertureTol && math.Abs(w.apLong-s.apLong) <= apertureTol
+		math.Abs(w.apShort-s.apShort) <= writtenApertureTol && math.Abs(w.apLong-s.apLong) <= writtenApertureTol
 }

@@ -24,52 +24,75 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
-## [0.10.0] — 2026-11-29
+## [0.10.0] — 2026-11-30
 
-A minor bump for `canonical_names`: it is off by default, but it is a new way
-for a name to be rendered, and the binary carries the catalogue whether or not
-it is switched on. Held back, before it shipped, to take the A-mount lens IDs
-with it — the first thing the iso3200.net catalogue *identifies* rather than
-spells.
+The release where the iso3200.net catalogue starts *identifying* lenses rather
+than only spelling them, and the first time the app may go online — opt-in, to
+iso3200.net only, and only when you press the button for it. It was held back
+twice before it shipped, first to take the A-mount lens IDs and then the
+collection and the questions, since the three are one feature.
 
 ### Added
 
-- **A-mount lens IDs, named by the catalogue** (with `canonical_names` on). A
-  Minolta, Konica Minolta or Sony A-mount body writes the lens as a number in
-  its MakerNote, and until now that number was not read: a Dynax 7D frame had no
-  🔭 line at all, and a Sony SLT showed only its own short form, `50mm F1.7`.
-  The iso3200.net catalogue now carries which lenses report which number, so the
-  app looks it up there — never in an ExifTool-style table, which misnames
-  third-party glass.
+- **A lens the photograph leaves open is identified** (`identify_gear`, on by
+  default). Two ways a photograph can leave it open:
 
-  One number can mean several lenses (25551 is a Minolta 70-210mm F4 *and* three
-  Sigmas), so the catalogue's candidates are narrowed by the photograph itself:
-  the lens-reported LensInfo where a body writes it, then this frame's focal
-  length and widest aperture. A lens is named only when one is left, or when the
-  rest are generations of it the catalogue flags as indistinguishable (the
-  DT 18-55mm SAM and SAM II); anything else, nothing. It fills only a lens no
-  person wrote, replaces a camera's own string only when the two agree on focal
-  length and aperture, and reads the number only from a body the catalogue knows
-  on that mount — a Sony compact writing the same tag gets nothing. Pentax and
-  Nikon numbers stay unread: the catalogue has no system for them yet.
+  - **A lens ID.** A Minolta, Konica Minolta or Sony A-mount body writes the lens
+    as a number in its MakerNote, and until now that number was not read: a
+    Dynax 7D frame had no 🔭 line at all, and a Sony SLT showed only its own
+    short form, `50mm F1.7`. The catalogue carries which lenses report which
+    number, so the app looks it up there — never in an ExifTool-style table,
+    which misnames third-party glass. One number can mean several lenses (25551
+    is a Minolta 70-210mm F4 *and* three Sigmas), so the candidates are narrowed
+    by the photograph itself: LensInfo where a body writes it, then this frame's
+    focal length and widest aperture.
+  - **A vague name.** "18-70" on an A55 is a Konica Minolta DT 18-70mm or a
+    Sony. A name that is nothing but a spec is matched against the lenses of the
+    camera's mount; a name the catalogue reads as several lenses is taken as it
+    reads it.
 
-  Over every test photograph (70) it changes exactly the six A-mount frames, the
-  lens line only, and agrees with kmd-exif on each.
+  What the photograph cannot settle, the lenses you own do: if exactly one of
+  the candidates is in your iso3200.net collection, or is one you picked before,
+  that is the lens. If none is, or several are, **the window asks** — a radio
+  button per lens under the 🔭 row, nothing selected and nothing copied until
+  you pick. A pick fills the row, copies it, and is remembered as a lens you
+  own, so the next photograph asking the same question is settled without
+  asking.
 
-- **The embedded catalogue is refreshed** to the 2026-11-29 release, with
-  `geardb-names` v0.4.0 (the lens-ID rows; its `/my/api/` client is not used
-  yet, so not vendored either).
+  A lens a person wrote is never replaced by a number, though a vague one is
+  replaced by the one lens your collection confirms. A camera's own string is
+  replaced only when the two agree on focal length and aperture. The number is
+  read only from a body the catalogue knows on that mount, so a Sony compact
+  writing the same tag gets nothing; Pentax and Nikon numbers stay unread, as
+  the catalogue has no system for them yet. Over every test photograph (70) the
+  lens IDs change exactly the six A-mount frames, the lens line only, and agree
+  with kmd-exif on each.
+
+- **The iso3200.net… button**, the fourth in the bottom bar. Its dialog takes a
+  key made on iso3200.net's key page, checks it, and keeps it on this computer
+  with a copy of your lenses; Sync now fetches them again, Log out removes both.
+  **This is the only time the app goes online** — opening a photograph reads the
+  copy on disk, so a window never waits on a connection or fails without one.
+  The key, the collection and your answers live beside `config.toml`, as
+  `iso3200.key`, `collection.json` and `lenses.json`, readable by you only.
+  Closing the dialog reads the photograph again, so a question your collection
+  answers goes away. `/my/api/` is reachable from the home network only for
+  now; `CONTEXTEXIF_SERVER` points the app at another server.
 
 - **`canonical_names`, off by default** — spells camera, lens, film, filter,
   scanner and developer names the way the iso3200.net catalogue does: `NIKON D800`
-  becomes `Nikon D800`. The catalogue is compiled in, read through
-  `geardb-names`, and nothing goes over a network. A name only changes when it
-  lands on exactly one record; an ambiguous or unknown one stays as written. The
-  catalogue exports ranges with a hyphen; this app shows them with an en dash.
+  becomes `Nikon D800`. Spelling only: identifying a lens is `identify_gear`. A
+  name only changes when it lands on exactly one record; an ambiguous or unknown
+  one stays as written. The catalogue exports ranges with a hyphen; this app
+  shows them with an en dash.
 
   Off because the catalogue's spelling is not always the better caption
   (`F4.5-5.6` can become `1:4.5-5.6`). The binary grows by about 1.6 MB whether
   it is on or off; a run with it on takes about 0.1 s longer.
+
+- **The embedded catalogue is refreshed** to the 2026-11-29 release, with
+  `geardb-names` v0.4.0: the lens-ID rows, and the `/my/api/` client behind the
+  iso3200.net dialog.
 
 - **The zip's `README.txt` now says to unblock the download first** — right-click
   the `.zip` → Properties → Unblock, *before* extracting.
@@ -85,6 +108,11 @@ spells.
   It went unnoticed until 0.9.1 shipped because every copy tested so far was
   *copied* to the Windows box rather than downloaded, and a copied file carries
   no mark. The first person to download a release is the first person to see it.
+
+### Changed
+
+- **The window is 700 pixels wide by default** (was 620), to fit the fourth
+  button beside the version and the Esc hint.
 
 ### Fixed
 

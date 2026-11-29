@@ -50,7 +50,28 @@ const (
 // A file with no EXIF segment is not an error: it yields only the attribution
 // fallbacks. Absent fields are simply left out — the renderer drops empty lines.
 func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
+	res, err := Analyse(data, cfg, nil)
+	if err != nil {
+		return nil, err
+	}
+	return res.Fields, nil
+}
+
+// Result is a photograph read in full: the field map Resolve returns, and the
+// questions the window should ask — a field the catalogue could narrow to a few
+// lenses but not to one, keyed by field name ("Lens"). A field with a question
+// keeps the file's own value until the photographer picks.
+type Result struct {
+	Fields    map[string]string
+	Questions map[string][]catalogue.Choice
+}
+
+// Analyse is Resolve, plus what identify_gear makes of a lens the file leaves
+// open: settled by the photograph's own evidence or by the lenses owns says the
+// photographer has had (nil: none), or else asked. See identifyLens.
+func Analyse(data []byte, cfg contextexif.Config, owns func(slug string) bool) (*Result, error) {
 	fields := map[string]string{}
+	result := &Result{Fields: fields}
 
 	d, payload, err := parseEXIF(data)
 	if err != nil {
@@ -85,16 +106,28 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 		cameraLens = fields["Lens"]
 	}
 
-	// Off by default: the catalogue's spelling, for names landing on one record,
-	// and the lens behind an A-mount lens ID (catalogue.LensByID).
+	// The lens and camera as the photograph has them, before any respelling:
+	// identification reads what was written, not the catalogue's version of it.
+	rawLens, rawCamera := fields["Lens"], fields["Camera"]
+
+	// Off by default: the catalogue's spelling, for names landing on one record.
 	if cfg.General.CanonicalNames {
 		catalogue.Canonicalise(fields)
+	}
+
+	// On by default: a lens the file leaves open, identified.
+	if cfg.General.IdentifiesGear() {
+		var e *catalogue.LensEvidence
 		if !humanLens && cfg.General.EnableExifFallback {
-			if e, ok := lensEvidence(d, payload); ok {
-				if name, ok := catalogue.LensByID(e, cameraLens); ok {
-					fields["Lens"] = name
-				}
+			if ev, ok := lensEvidence(d, payload); ok {
+				e = &ev
 			}
+		}
+		switch id := identifyLens(e, cameraLens, rawLens, rawCamera, owns); {
+		case id.Settled():
+			fields["Lens"] = id.Name
+		case len(id.Choices) > 0:
+			result.Questions = map[string][]catalogue.Choice{"Lens": id.Choices}
 		}
 	}
 
@@ -104,7 +137,27 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 	// Attribution: standard IFD0 tags, with configured fallbacks and the year.
 	resolveAttribution(fields, d, payload, cfg.Attribution)
 
-	return fields, nil
+	return result, nil
+}
+
+// identifyLens asks the catalogue about the lens, in order of how much the
+// photograph says:
+//
+//  1. an A-mount lens ID (e non-nil: only when no person wrote a lens), checked
+//     against the camera's own lens string if it wrote one;
+//  2. failing that, the lens name as written — by a person or the camera — when
+//     it fits several catalogue lenses, or is a bare spec ("18-70").
+//
+// A person's lens is never replaced by a number, but a vague one may be
+// replaced by the one lens the photographer's collection confirms: that was the
+// point of asking for it (2026-11-30).
+func identifyLens(e *catalogue.LensEvidence, cameraLens, rawLens, rawCamera string, owns func(string) bool) catalogue.Identified {
+	if e != nil {
+		if id := catalogue.IdentifyByID(*e, cameraLens, owns); id.Settled() || len(id.Choices) > 0 {
+			return id
+		}
+	}
+	return catalogue.IdentifyName(rawLens, rawCamera, owns)
 }
 
 // resolveAttribution fills Artist and Copyright for the © line. Both come from

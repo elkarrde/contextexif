@@ -32,6 +32,11 @@ boxes only shape what lands on the clipboard — they do not touch the JPEG.
    section it is — the emoji are short, the tooltips are not. Edit any line if
    you like, press **Copy** to re-copy, `Esc` or close to exit.
 
+   When the photograph leaves its lens open — a number that fits several lenses,
+   or a name like `18-70` — and your lenses can't settle it, the 🔭 row asks:
+   one radio button per lens, nothing copied until you pick. Your pick is
+   remembered as a lens you own, so the next photograph doesn't ask again.
+
    Set `copy_on_open = false` if you would rather nothing reached the clipboard
    until you press **Copy** — handy for reading a file's metadata without
    losing what you had copied.
@@ -96,20 +101,36 @@ Fields are filled in precedence order — first hit wins per field:
    fallback and only when `enable_exif_fallback` is set. Where a camera wrote
    the lens name as text in its MakerNote (Panasonic, Canon) that is read too.
    Makers that write a numeric lens ID instead are decoded only through the
-   iso3200.net catalogue, with `canonical_names` on (below) — never through an
-   ExifTool-style lookup table, which misidentifies third-party lenses. No lens
-   line is better than the wrong lens.
+   iso3200.net catalogue (below) — never through an ExifTool-style lookup table,
+   which misidentifies third-party lenses. No lens line is better than the wrong
+   lens.
 4. **ImageDescription / dc:description** — last resort, display only.
 
-With `canonical_names = true`, a camera, lens, film, filter, scanner or developer
-name that fits exactly one record of the iso3200.net catalogue is then respelled
-the catalogue's way. The same switch lets the catalogue name the lens behind the
-number a Minolta or Sony A-mount body writes (`Minolta AF 50mm F1.7` where a Sony
-SLT wrote only `50mm F1.7`, or a lens line where there was none), but only when
-the photograph's own focal length and aperture leave one lens, or the catalogue
-marks the rest as generations of it it cannot tell apart. A lens a person wrote is
-never replaced. The catalogue is built into the binary, so nothing goes over a
-network. Off by default.
+The iso3200.net catalogue is built into the binary, and with `identify_gear` (on
+by default) it identifies a lens the file leaves open. A Minolta or Sony A-mount
+body writes its lens as a number: the catalogue names it (`Minolta AF 50mm F1.7`
+where a Sony SLT wrote only `50mm F1.7`, or a lens line where there was none),
+narrowed by the photograph's own focal length and aperture. A name that is only a
+spec (`18-70`) is matched against the lenses of the camera's mount. When several
+lenses remain, the one you own settles it — from your iso3200.net collection, or
+from an answer you gave the window before — and otherwise the window asks. A lens
+a person wrote is never replaced by a number.
+
+With `canonical_names = true` (off by default), a camera, lens, film, filter,
+scanner or developer name that fits exactly one catalogue record is also
+respelled the catalogue's way.
+
+### iso3200.net, and when the app goes online
+
+Your lens collection on iso3200.net settles most questions before the window has
+to ask. Press **iso3200.net…**, make a key on the key page it opens, and paste it
+in: the app checks it, then keeps the key and a copy of your lenses beside
+`config.toml` (`iso3200.key`, `collection.json`; your window answers are in
+`lenses.json`), readable by you only. **Log in and Sync now are the only times the
+app goes online** — opening a photograph reads the copy on disk, so a window
+never waits on a connection. Log out removes the key and the copy and keeps your
+answers. For now `/my/api/` answers from the home network only;
+`CONTEXTEXIF_SERVER` points the app at another server.
 
 If every field in a section is empty, the whole line is dropped — no blank lines,
 no placeholder dashes.
@@ -191,11 +212,12 @@ by `wine-check.sh`, which runs the real cross-compiled `.exe` under Wine:
 ```
 
 It builds the `.exe`, opens the window, drives it with `xdotool`, reads the
-clipboard back with `xclip`, and inspects the prefix's `user.reg` — 35 checks in
-all. The copied block is diffed against the **host** build's output, so the two
+clipboard back with `xclip`, and inspects the prefix's `user.reg` — 69 checks in
+all, the iso3200.net dialog included, against a stand-in for `/my/api/` it starts
+on `127.0.0.1`. The copied block is diffed against the **host** build's output, so the two
 builds of the shared parse/format core cannot drift apart unnoticed.
 
-Requirements: `xdotool`, `xclip`, an X display, and Wine **9 or newer**. Older
+Requirements: `xdotool`, `xclip`, `python3` (the stand-in server), an X display, and Wine **9 or newer**. Older
 Wine fails before `main` with `bcryptprimitives.dll not found`, because Go 1.21+
 needs `ProcessPrng` from it — that is a Wine version problem, not an app bug.
 `--setup` builds a suitable tree from `wine-stable-amd64` plus the loader deb

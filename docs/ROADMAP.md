@@ -102,7 +102,11 @@ editor expose the field lists (the part most likely to produce an unrenderable
 config), or only the safe knobs? Is it modal? And one the code will insist on:
 `runMessageLoop` calls `IsDialogMessage` against a hardcoded `mainHwnd` and
 `WM_DESTROY` posts `WM_QUIT` unconditionally — a second window means the loop
-must follow the active one, and closing settings must not quit the app. Size:
+must follow the active one, and closing settings must not quit the app. **0.10.0's
+iso3200.net dialog is that second window, and solved both the same way kmd-exif
+does:** it is modal, runs its own nested message loop with `IsDialogMessage`
+against itself, and its `WM_DESTROY` clears its handle instead of quitting
+(`internal/ui/account_windows.go`). A settings window can copy the pattern. Size:
 moderate, now that round-tripping and the write path are both off the table.
 
 ## Done — attribution: a year, and two switches
@@ -245,67 +249,48 @@ adding another such maker is a two-line change.
 thing this app has always refused, the network. Neither is built here; kmd-exif
 (`../kmdexr`) built both first and is the reference for each.
 
-1. ~~**Lens IDs in the name index — offline.**~~ **Done in 0.10.0**
-   (2026-11-29), behind `canonical_names` — the reader, the narrowing and the
-   naming rule are in `STATUS.md` §"A-mount lens IDs". What it chose, for the
-   question below: the default is named only when everything else the evidence
-   leaves is a `needs_review` generation with the default's spec, so the SAM over
-   the SAM II, never the Minolta over a Sigma. The original note follows.
-   `geardb-names` v0.3.0 reads
-   `records[].lens_types`, and `Index.LensesByID(system, value)` returns every
-   lens that reports a number, the catalogue's default first. One system so
-   far, `minolta_a` (the Minolta/Sony A-mount MakerNote LensType): 287 rows,
-   about 135 with a default, 98 flagged `needs_review` where the number cannot
-   tell generations apart (catalogue releases `20261129-101251` and
-   `-183457`). It travels inside the embedded index, so nothing goes over a
-   network, and it no longer collides with the rule above — the table lives in
-   the catalogue, which is what the rule asked for. The work here: bump
-   `geardb-names` (contextexif is on v0.2.0) and refresh the index (ours is from
-   `20261107`); read the A-mount LensType tag, which `makernote.go` does not
-   read at all today; and decide what one number standing for several lenses
-   renders — the default always, the default only when it is not
-   `needs_review`, or nothing. Off by default like `canonical_names`, most
-   likely behind the same switch. Pentax and Nikon have no system in the index
-   yet, so for those bodies nothing changes. Size: small to moderate.
-2. **Owned gear through `/my/api/` — network, and a key.** `geardb-names`
-   v0.4.0's `myapi` reads `/my/api/lenses/` and `/my/api/cameras/` with a
-   per-program `i3k_…` Bearer key, every status included (a 2008 photograph may
-   be from a lens since sold). It settles which of a number's lenses the
-   photographer actually had, and the camera endpoint was built for
-   *this* app: a file says "Pentax MV", the owner has only ever had an MV1
-   (`iso3200-geardb/MY-API.md`, whose advice is to **offer the neighbour, never
-   apply it silently**). Three things to settle before any of it is built:
-   - **It would be this app's first network call.** **Decided 2026-11-29
-     (Neven): the app may go online, now that iso3200.net exists as a data
-     source — opt-in.** The shape that keeps the old promise mostly intact:
-     fetched on demand and cached in `%APPDATA%\contextexif\`, so opening a
-     window never waits on the network or fails without it. Two things ride on
-     the same channel. **Mount packs** — at download or install, pick the mounts
-     you shoot and fetch only their slice of the catalogue, so the data on disk
-     is what you could use and the app connects only when it has to; in effect
-     a cache, and a smaller one than the whole index compiled in. And the
-     **owned collection**, which has no local equivalent: without it the app
-     can only name the catalogue's default, so it is the most useful half for
-     anyone who opts in and builds their collection on iso3200.net. Reverse
-     geocoding stays out (`docs/DESIGN.md` §Location): that is a third party's
-     gazetteer, not this project's own data.
-   - **Where the key lives on Windows** — an owner-only file beside
-     `config.toml` (`myapi.SaveKey` / `LoadKey`) or Credential Manager — and how
-     it gets there, since the app has no settings window to paste it into
-     (§"a Settings editor" above).
+1. ~~**Lens IDs in the name index — offline.**~~ **Done in 0.10.0**, under
+   `identify_gear` (on by default) rather than `canonical_names` as first
+   planned. The reader, the narrowing and the settling rule are in `STATUS.md`
+   §"Lens identification". The question this item left open — what one number
+   standing for several lenses renders — was answered twice: on 2026-11-29 the
+   catalogue's default was named when everything else was a flagged generation
+   of it; on 2026-11-30 Neven replaced that with the collection and a question,
+   and the default now only leads the list. The same rule covers vague names
+   ("18-70" on an A55), which this item had not imagined.
+2. ~~**Owned gear through `/my/api/` — network, and a key.**~~ **Done in 0.10.0
+   for lenses**: the iso3200.net… dialog (a key, Log in, Sync now, Log out —
+   kmd-exif's, ported), the collection and the window's answers on disk
+   (`internal/account`), and radio-button questions in the window for what
+   neither settles. Network only on Log in / Sync. The decisions it needed,
+   as taken: the app may go online, opt-in (2026-11-29); the key lives in an
+   owner-only file beside `config.toml` and gets there through a dialog of its
+   own, the way kmd-exif does it, since the settings editor is coming anyway
+   (2026-11-30); a question is radio buttons, not a dropdown; an answer is
+   remembered as a lens you own. What is left of it:
+   - **Cameras.** `/my/api/cameras/` was built for this app's Pentax MV / MV1
+     case: a file names a body the photographer never had, and a near neighbour
+     (same maker and mount, a letter or a digit apart) is in their gear.
+     `MY-API.md` says to *offer* the neighbour; the radio-button question is the
+     place to do it. Needs a neighbour search, not just ambiguity, and the
+     collection fetch to include cameras. Deferred by choice (2026-11-30).
+   - **Mount packs** (Neven, 2026-11-29): at download or install, pick the
+     mounts you shoot and fetch only their slice of the catalogue, so the data
+     on disk is what you could use and the app connects only when it has to —
+     in effect a cache, and a smaller one than the whole index compiled in.
+     Needs an endpoint on the iso3200-geardb side first.
    - **`/my/api/` is reachable only from the home network** for now, behind the
-     Admin allow list while it is tested (`iso3200-geardb/CLAUDE.md`, open
-     items). A public route is a decision in that repo, not this one.
-
-   And one in the window: "offer, never apply" means a suggestion the user
-   accepts, and a row has no affordance for that today. Size: moderate, most of
-   it the decisions.
+     Admin allow list (`iso3200-geardb/CLAUDE.md`, open items). A public route
+     is a decision in that repo; until it exists the dialog works at home only,
+     and `CONTEXTEXIF_SERVER` points it elsewhere.
+   - **The real server** has not answered this app yet: everything above was
+     tested against stand-ins (`httptest`, and a Python one under Wine).
 
 ## Cross-repo — catalogue names (`canonical_names`)
 
-The name half of that database arrived with `internal/catalogue`; the numeric
-lens IDs above are still open. It ships off, because over `masterdata/testdata`
-it made no wrong match but did make some captions worse, in the catalogue's own
+The name half of that database arrived with `internal/catalogue`. It ships off,
+because over `masterdata/testdata` it made no wrong match but did make some
+captions worse, in the catalogue's own
 spelling: `F4.5-5.6` → `1:4.5-5.6`, `Canon EOS 5D Mark II` → `Canon 5D Mark II`,
 `1:3.5 80mm` → `1:3.5 f=80mm`. Those are catalogue names to tidy in geardb, along
 with its same-mount duplicates. Whether it can then default to on is the open

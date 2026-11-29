@@ -320,6 +320,11 @@ wait_gone() { # wait_gone <seconds>
 
 clip() { xclip -o -selection clipboard 2>/dev/null; }
 
+# Every xclip that *writes* sends its output to /dev/null: it forks a child that
+# holds the selection, and a child that inherited a pipe keeps whatever reads
+# the other end waiting for end of input — run this script as `… | tail`, and it
+# never finishes.
+#
 # Wine publishes the X CLIPBOARD selection lazily and re-asserts ownership over
 # anything we seed, so a read taken right after a copy can still show stale
 # data. Poll instead of reading once.
@@ -577,7 +582,7 @@ fi
 say "3. Editable window and clipboard"
 fresh_start
 wine_config "$CFG_SRC"
-printf 'wine-check-sentinel' | xclip -selection clipboard
+printf 'wine-check-sentinel' | xclip -selection clipboard >/dev/null 2>&1
 (runexe "$WORK/window.log" "$SHOT") &
 WINPID=$!
 if wait_window 20; then
@@ -809,7 +814,7 @@ wine_config "$WORK/config-nocopy.toml"
 NOCOPY_FIRST="$(host "$SHOT" | tail -n +3 | head -1)"
 NOCOPY_LAST="$(host "$SHOT" | tail -1)"
 SENTINEL="wine-check-nocopy-$$"
-printf '%s' "$SENTINEL" | xclip -selection clipboard
+printf '%s' "$SENTINEL" | xclip -selection clipboard >/dev/null 2>&1
 (runexe "$WORK/nocopy.log" "$SHOT") &
 NPID=$!
 if wait_window 20; then
@@ -1150,6 +1155,186 @@ fi
 
 "$WINESERVER" -k 2>/dev/null
 [ "$KEEP" -eq 0 ] && rm -f "$WORK/sample2.jpg"
+
+say "10. Lens questions and the iso3200.net dialog"
+
+# lens-id-generations.jpg is a Dynax 7D frame whose lens ID (55) is the Sony DT
+# 18-55mm SAM or SAM II, which nothing in the file can tell apart — so the
+# window asks, with one radio button per lens under the 🔭 row. The rows are the
+# camera (row 0), then the lens row asking (row 1, at y=36), so its radios sit
+# at y = 8 + 2*28 + j*22, centres 74 and 96, x from editX+4 = 36.
+#
+# The order of the checks matters: the collection settles the question first
+# (so nothing has been answered yet), then the key and the collection are
+# removed and the question is answered by hand, then the photograph is opened
+# once more to see the answer remembered.
+#
+# The collection comes from a stand-in for /my/api/ on 127.0.0.1, which is what
+# CONTEXTEXIF_SERVER is for: the real one is reachable from the home network
+# only, and a test must not depend on it anyway.
+fresh_start
+Q_SHOT="$WORK/question-sample.jpg"
+cp -f "$REPO/testdata/lens-id-generations.jpg" "$Q_SHOT"
+wine_config "$CFG_SRC"
+SAM='🔭: Sony DT 18–55mm F3.5–5.6 SAM'
+SAM_II='🔭: Sony DT 18–55mm F3.5–5.6 SAM II'
+KEY="i3k_$(printf 'w%.0s' $(seq 43))"
+
+ASKS="$(host "$Q_SHOT" 2>&1 >/dev/null | sed -n 's/^asks 🔭: //p')"
+if [ "$ASKS" = "Sony DT 18–55mm F3.5–5.6 SAM | Sony DT 18–55mm F3.5–5.6 SAM II" ]; then
+	ok "the host build asks between the SAM and the SAM II"
+else
+	bad "the host build asks: '$ASKS'"
+fi
+
+cat >"$WORK/standin.py" <<PYEOF
+import http.server, json, sys
+KEY = "Bearer $KEY"
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        with open(sys.argv[1], "a") as log:
+            log.write("%s key=%s\n" % (self.path, "ok" if self.headers.get("Authorization") == KEY else "wrong"))
+        if self.headers.get("Authorization") != KEY:
+            self.send_response(401); self.send_header("WWW-Authenticate", "Bearer"); self.end_headers(); return
+        if self.path.startswith("/my/api/me/"):
+            body = {"username": "tester", "display_name": "Tester", "token": "wine-check"}
+        elif self.path.startswith("/my/api/lenses/"):
+            body = {"count": 1, "lenses": [{"id": 1, "lens": "sony-dt-1855mm-f3556-sam-ii", "name": "Sony DT 18-55mm F3.5-5.6 SAM II",
+                    "mount": "minolta-sony-a", "status": "available", "held": True}]}
+        else:
+            self.send_response(404); self.end_headers(); return
+        data = json.dumps(body).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+print(s.server_address[1], flush=True)
+s.serve_forever()
+PYEOF
+rm -f "$WORK/standin.port" "$WORK/standin.log"
+python3 -I "$WORK/standin.py" "$WORK/standin.log" >"$WORK/standin.port" 2>/dev/null &
+STANDIN=$!
+wait_file "$WORK/standin.port" 5
+export CONTEXTEXIF_SERVER="http://127.0.0.1:$(head -1 "$WORK/standin.port")"
+
+(runexe "$WORK/question.log" "$Q_SHOT") &
+QPID=$!
+if wait_window 20; then
+	ID="$(win_id)"
+	eval "$(xdotool getwindowgeometry --shell "$ID")"
+	wait_clip '📷' 10
+	if clip | grep -qF '🔭'; then
+		bad "an unanswered question reached the clipboard"
+	else
+		ok "an unanswered question is not copied"
+	fi
+	shoot question
+
+	# iso3200.net… is the fourth button: (W-347, H-22). The dialog opens with
+	# the key field focused; Enter is Log in.
+	xdotool windowactivate --sync "$ID"
+	xdotool mousemove --window "$ID" $((WIDTH - 347)) $((HEIGHT - 22))
+	sleep 0.5
+	xdotool click 1
+	sleep 1.5
+	DLG="$(win_search | grep -vx "$ID" | head -1)"
+	if [ -n "$DLG" ]; then
+		ok "iso3200.net… opens its dialog"
+		# Pasted, as the dialog tells a person to do, rather than typed: 47
+		# characters through xdotool depend on the keyboard layout (an
+		# underscore is a Shift chord on some), and one dropped character is a
+		# malformed key that never leaves the app — which once looked exactly
+		# like a login that saved nothing.
+		printf '%s' "$KEY" | xclip -selection clipboard >/dev/null 2>&1
+		xdotool windowactivate --sync "$DLG" 2>/dev/null
+		sleep 0.5
+		xdotool key --clearmodifiers ctrl+v
+		sleep 0.5
+		xdotool key --clearmodifiers Return
+		if wait_file "$CONFIG_DIR/collection.json" 20 && [ -s "$CONFIG_DIR/iso3200.key" ]; then
+			ok "logging in saves the key and the collection"
+		else
+			import -window "$DLG" "$WORK/login-failed.png" 2>/dev/null
+			bad "logging in saved nothing (files: $(ls "$CONFIG_DIR" 2>/dev/null | tr '\n' ' '); the stand-in saw: $(tr '\n' ' ' <"$WORK/standin.log" 2>/dev/null))"
+		fi
+		sleep 1
+		xdotool windowactivate --sync "$DLG" 2>/dev/null
+		xdotool key --clearmodifiers Escape
+		sleep 1
+		if [ -z "$(win_search | grep -vx "$ID")" ]; then
+			ok "Esc closes the dialog and leaves the window"
+		else
+			bad "the dialog is still up after Esc"
+		fi
+		# Closing the dialog reads the photograph again: the collection holds the
+		# SAM II, so the question is settled and the clipboard follows. Read only
+		# after the app exits: pasting the key made xclip the selection's owner,
+		# and while another X client owns it a copy made from an open Wine window
+		# reaches X only when the process ends (CLAUDE.md, the lazy-publish trap).
+		sleep 2
+		press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
+		wait $QPID 2>/dev/null
+		if wait_clip "$SAM_II" 15; then
+			ok "the collection settles the question once logged in"
+		else
+			bad "the collection did not settle the question (clipboard: $(clip | grep -F '🔭' | head -1))"
+		fi
+	else
+		bad "iso3200.net… opened no dialog"
+		press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
+		wait $QPID 2>/dev/null
+	fi
+else
+	bad "window never appeared for the question checks"
+	kill $QPID 2>/dev/null
+fi
+
+# Logged out again (the files gone), the question is back: answer it by hand.
+rm -f "$CONFIG_DIR/iso3200.key" "$CONFIG_DIR/collection.json"
+fresh_start
+(runexe "$WORK/question2.log" "$Q_SHOT") &
+QPID=$!
+if wait_window 20; then
+	ID="$(win_id)"
+	wait_clip '📷' 10
+	xdotool windowactivate --sync "$ID"
+	xdotool mousemove --window "$ID" 60 74 click 1
+	if wait_clip "$SAM" 15 && clip | grep -qxF "$SAM"; then
+		ok "picking a lens fills the row and copies it"
+	else
+		bad "picking the first lens did not reach the clipboard"
+	fi
+	if wait_file "$CONFIG_DIR/lenses.json" 10 && grep -q '"sony-dt-18-55mm-f35-56-sam"' "$CONFIG_DIR/lenses.json"; then
+		ok "the pick is remembered as a lens you own (lenses.json)"
+	else
+		bad "the pick was not remembered"
+	fi
+	press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
+	wait $QPID 2>/dev/null
+else
+	bad "window never appeared for the answer checks"
+	kill $QPID 2>/dev/null
+fi
+
+# And the next time, the answer settles it: copied on open, no question.
+fresh_start
+xclip -selection clipboard </dev/null >/dev/null 2>&1
+(runexe "$WORK/question3.log" "$Q_SHOT") &
+QPID=$!
+if wait_window 20; then
+	if wait_clip "$SAM" 15 && clip | grep -qxF "$SAM"; then
+		ok "a remembered answer settles the same question next time"
+	else
+		bad "the remembered answer did not settle the question"
+	fi
+	press_until Escape 6 || xdotool windowkill "$(win_id)" 2>/dev/null
+	wait $QPID 2>/dev/null
+else
+	bad "window never appeared for the remembered-answer check"
+	kill $QPID 2>/dev/null
+fi
+kill "$STANDIN" 2>/dev/null
+unset CONTEXTEXIF_SERVER
 
 say "Summary"
 printf '  %d passed, %d failed' "$PASS" "$FAIL"

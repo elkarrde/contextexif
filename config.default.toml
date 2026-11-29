@@ -75,12 +75,19 @@ location_from_gps = "coords"
 # it fits exactly one catalogue record; anything else stays as the photograph
 # wrote it. Off by default, because the catalogue's spelling is not always the
 # one you'd want in a caption ("F4.5-5.6" can become "1:4.5-5.6").
-#
-# The same switch names the lens behind the number a Minolta or Sony A-mount body
-# writes: "Minolta AF 50mm F1.7" where a Sony SLT wrote "50mm F1.7", or a lens
-# line where there was none. Only when the photograph's focal length and aperture
-# leave one lens; a lens you wrote yourself is never replaced.
 canonical_names = false
+
+# Identify a lens the photograph leaves open, through the iso3200.net catalogue
+# (built into this file). A Minolta or Sony A-mount body writes its lens as a
+# number: "Minolta AF 50mm F1.7" where a Sony SLT wrote only "50mm F1.7", or a
+# lens line where there was none. And a name can fit several lenses ("18-70" on
+# an A55 is a Minolta or a Sony). What the photograph's own focal length and
+# aperture cannot settle is settled by the lenses you own — your iso3200.net
+# collection, once you log in with the window's iso3200.net button, and the
+# answers you give in the window — and what those cannot settle, the window
+# asks, with one button per lens. Nothing goes online except when you log in or
+# sync.
+identify_gear = true
 
 [[section]]
 key      = "camera"

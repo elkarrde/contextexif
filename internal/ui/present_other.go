@@ -41,6 +41,19 @@ func Present(req Request) error {
 	if len(unset) > 0 {
 		fmt.Fprintf(os.Stderr, "unset: %s\n", strings.Join(unset, " "))
 	}
+	// The window's questions, on stderr for the same reason: the block on
+	// stdout is what a Windows window copies before anyone picks.
+	for _, l := range req.Lines {
+		if len(l.Choices) == 0 {
+			continue
+		}
+		var labels []string
+		for _, c := range l.Choices {
+			labels = append(labels, c.Label)
+		}
+		label := strings.TrimSpace(strings.SplitN(l.Text, ":", 2)[0])
+		fmt.Fprintf(os.Stderr, "asks %s: %s\n", label, strings.Join(labels, " | "))
+	}
 	return nil
 }
 

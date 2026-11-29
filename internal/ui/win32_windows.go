@@ -55,6 +55,7 @@ var (
 	procSetFocus             = user32.NewProc("SetFocus")
 	procIsDialogMessageW     = user32.NewProc("IsDialogMessageW")
 	procAdjustWindowRect     = user32.NewProc("AdjustWindowRect")
+	procAdjustWindowRectEx   = user32.NewProc("AdjustWindowRectEx")
 	procLoadCursorW          = user32.NewProc("LoadCursorW")
 	procGetSysColor          = user32.NewProc("GetSysColor")
 	procGetSysColorBrush     = user32.NewProc("GetSysColorBrush")
@@ -64,6 +65,9 @@ var (
 	procEmptyClipboard       = user32.NewProc("EmptyClipboard")
 	procSetClipboardData     = user32.NewProc("SetClipboardData")
 	procCloseClipboard       = user32.NewProc("CloseClipboard")
+	procEnableWindow         = user32.NewProc("EnableWindow")
+	procPostMessageW         = user32.NewProc("PostMessageW")
+	procSetForegroundWindow  = user32.NewProc("SetForegroundWindow")
 
 	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
 	procGlobalAlloc      = kernel32.NewProc("GlobalAlloc")
@@ -202,8 +206,39 @@ const (
 	idSettings  = 1004
 	idShowUnset = 1005
 	idHint      = 1006
+	idAccount   = 1007
 	idCheckBase = 2000
 	idEditBase  = 3000
+
+	// idRadioBase+i*radioStride+j is the i-th line's j-th choice.
+	idRadioBase = 4000
+	radioStride = 16
+
+	// The iso3200.net dialog's controls. idOK and idCancel are the ids
+	// IsDialogMessage sends for Enter and Esc, which is what makes the dialog
+	// answer them without a dialog template.
+	idOK         = 1
+	idCancel     = 2
+	idAcctText   = 5001
+	idAcctKeyLbl = 5002
+	idAcctKey    = 5003
+	idAcctPage   = 5004
+	idAcctStatus = 5005
+	idAcctSync   = 5006
+	idAcctLogout = 5007
+
+	// The rest of what the dialog needs.
+	wsCaption         = 0x00C00000
+	wsSysMenu         = 0x00080000
+	wsExDlgModalFrame = 0x00000001
+	wsExClientEdge    = 0x00000200
+	esPassword        = 0x0020
+	ssNoPrefix        = 0x0080
+	bsRadioButton     = 0x0004 // a radio the window checks itself (see onPick)
+	bstUnchecked      = 0
+	wmClose           = 0x0010
+	wmAccount         = 0x8001 // WM_APP+1: a dialog call finished off-thread
+	colorBtnFace      = 15
 )
 
 // wndClassExW mirrors the Win32 WNDCLASSEXW struct (field order and sizes must

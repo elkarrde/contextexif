@@ -46,6 +46,40 @@ type Line struct {
 	// who did not choose them; an unset row, which is an emoji and an empty
 	// box, gives even less away. Empty means no tooltip for this row.
 	Tooltip string
+
+	// Choices, when there are any, are the lenses this line could be: the
+	// photograph narrowed it to these and could not choose. Each becomes a
+	// radio button under the row, none selected — the row keeps the file's own
+	// text, or nothing, until one is clicked. A row with choices is shown even
+	// when Unset, since the question is the point of it.
+	Choices []Choice
+}
+
+// Choice is one answer to a row's question.
+type Choice struct {
+	Label string // the radio button: the lens's name
+	Text  string // the whole row once this is picked ("🔭: Sony DT 18–70mm F3.5–5.6")
+	Key   string // handed to Request.Picked, so the caller can remember the answer
+}
+
+// Account backs the iso3200.net button and its dialog. Every func may block
+// (Login and Sync go online), so the dialog calls them off its own thread.
+type Account struct {
+	State  func() AccountState
+	Login  func(key string) (string, error) // the message to show on success
+	Sync   func() (string, error)
+	Logout func() (string, error)
+
+	// Reload reads the photograph again, after the collection changed; nil
+	// lines mean "keep what is on screen".
+	Reload func() []Line
+}
+
+// AccountState is what the dialog shows.
+type AccountState struct {
+	LoggedIn  bool
+	Text      string // the dialog's body: who, how many lenses, since when
+	TokensURL string // the "Open the key page" button
 }
 
 // Request is everything Present needs. It is a struct rather than a parameter
@@ -63,6 +97,15 @@ type Request struct {
 	// an error it returns is shown to the user, since a settings action that
 	// quietly does nothing is worse than one that explains itself.
 	Settings func() error
+
+	// Picked, when non-nil, is told the Key of every choice the user clicks:
+	// the caller remembers it as a lens the photographer owns, so the next
+	// photograph asking the same question is settled without asking. An error
+	// is shown; the pick itself stands either way.
+	Picked func(key string) error
+
+	// Account, when non-nil, backs an "iso3200.net…" button.
+	Account *Account
 }
 
 // Text is the block as the request would first copy it: the checked lines, in

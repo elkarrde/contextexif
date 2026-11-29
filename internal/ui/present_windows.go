@@ -54,6 +54,7 @@ var (
 	copyHwnd     windows.HWND
 	settingsHwnd windows.HWND
 	unsetHwnd    windows.HWND
+	acctBtnHwnd  windows.HWND // "iso3200.net…", when the caller supplied an Account
 	verHwnd      windows.HWND
 	hintHwnd     windows.HWND
 	tipHwnd      windows.HWND // the one tooltip control every row registers with
@@ -76,6 +77,8 @@ var (
 	settingsLabel   = mustUTF16Ptr("Settings")
 	showUnsetPtr    = mustUTF16Ptr("Show unset")
 	hideUnsetPtr    = mustUTF16Ptr("Hide unset")
+	accountLabelPtr = mustUTF16Ptr("iso3200.net…")
+	radioTipPtr     = mustUTF16Ptr("The photograph fits more than one lens. Your pick is kept as a lens you own, so the next one asks less.")
 	hintTextPtr     = mustUTF16Ptr(hintText)
 	verbOpenPtr     = mustUTF16Ptr("open")
 	notepadPtr      = mustUTF16Ptr("notepad.exe")
@@ -96,7 +99,16 @@ type row struct {
 	// keeps the pointer it is handed rather than a copy of the string: the
 	// buffer has to outlive the TTM_ADDTOOL call, and the row is what does.
 	tip *uint16
+
+	// choices are the lenses this row could be, one radio button each under
+	// it (radios[j] is choices[j]). A row with choices is always shown.
+	choices []Choice
+	radios  []windows.HWND
 }
+
+// shown reports whether a row is on screen: every filled row, every row with a
+// question, and the unset ones once they are revealed.
+func (r row) shown() bool { return !r.unset || showUnset || len(r.choices) > 0 }
 
 // appName is the display spelling of the product, used in the window caption,
 // the version label, and the MessageBox captions.
@@ -112,8 +124,9 @@ const hintText = "· Press Esc to exit."
 // hint and the buttons share the bottom bar. layoutChildren is the single owner
 // of these, so the Copy button's centre is always (W-margin-btnW/2,
 // H-margin-btnH/2) in client coordinates, with Settings and Show unset each one
-// button-width plus btnGap further left — wine-check.sh derives its clicks from
-// that.
+// button-width plus btnGap further left, and iso3200.net… one more — wine-check.sh
+// derives its clicks from that. A row with choices is followed by its radio
+// buttons, radioH+radioGap each, which push the rows below it down.
 const (
 	margin    = 8  // window edge padding, also the gap above the bottom bar
 	rowH      = 24 // height of one checkbox+edit row
@@ -124,7 +137,9 @@ const (
 	btnH      = 28
 	btnGap    = 8   // between the bottom-bar buttons
 	footerGap = 4   // between the version label and the hint beside it
-	winW      = 620 // default (and minimum) window width
+	winW      = 700 // default (and minimum) window width: four buttons and the footer
+	radioH    = 20  // one choice's radio button
+	radioGap  = 2   // between radio buttons, and after the last
 
 	// Fallback widths for the two bottom-bar labels, used only when the text
 	// cannot be measured (see footerWidths). Generous rather than exact: an
@@ -182,7 +197,7 @@ func Present(r Request) error {
 // photograph yielded nothing at all and every row is unset and hidden.
 func firstVisibleEdit() windows.HWND {
 	for _, r := range rows {
-		if !r.unset || showUnset {
+		if r.shown() {
 			return r.edit
 		}
 	}
@@ -257,18 +272,20 @@ func createMainWindow() error {
 	return nil
 }
 
-// visibleRows counts the rows currently on screen: every line the renderer
-// filled, plus the unset ones once they are revealed. It reads the request
-// rather than rows, so it answers correctly before WM_CREATE has built them —
-// which is when the window's initial size is computed.
-func visibleRows() int {
-	n := 0
+// contentHeight is the height the rows on screen take: every line the renderer
+// filled, every line with a question and its radio buttons, plus the unset ones
+// once they are revealed. It reads the request rather than rows, so it answers
+// correctly before WM_CREATE has built them — which is when the window's
+// initial size is computed. A row whose question was answered keeps its radios,
+// so its height does not change with the answer.
+func contentHeight() int32 {
+	var h int32
 	for _, l := range req.Lines {
-		if !l.Unset || showUnset {
-			n++
+		if !l.Unset || showUnset || len(l.Choices) > 0 {
+			h += rowH + rowGap + int32(len(l.Choices))*(radioH+radioGap)
 		}
 	}
-	return n
+	return h
 }
 
 // hasUnset reports whether any line was left unset, i.e. whether the "Show
@@ -283,9 +300,9 @@ func hasUnset() bool {
 	return false
 }
 
-// clientHeight returns the client height needed for n rows plus the bottom bar.
-func clientHeight(n int) int32 {
-	return margin + int32(n)*(rowH+rowGap) + margin + btnH + margin
+// clientHeight returns the client height needed for the rows plus the bottom bar.
+func clientHeight() int32 {
+	return margin + contentHeight() + margin + btnH + margin
 }
 
 // windowSize returns the outer window size holding every visible row: the
@@ -294,7 +311,7 @@ func clientHeight(n int) int32 {
 // clampMinSize) — there is no scrolling, so the window must not shrink below
 // its content.
 func windowSize() (int32, int32) {
-	rc := rect{right: winW, bottom: clientHeight(visibleRows())}
+	rc := rect{right: winW, bottom: clientHeight()}
 	if r, _, _ := procAdjustWindowRect.Call(
 		uintptr(unsafe.Pointer(&rc)), wsOverlappedWindow, 0,
 	); r == 0 {
@@ -340,8 +357,13 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 			openSettings()
 		case id == idShowUnset:
 			toggleUnset(windows.HWND(hwnd))
+		case id == idAccount:
+			accountDialog()
 		case isRowCheckID(id):
 			onRowToggled(int(id) - idCheckBase)
+		case id >= idRadioBase:
+			i, j := int(id-idRadioBase)/radioStride, int(id-idRadioBase)%radioStride
+			onPick(i, j)
 		}
 		return 0
 	case wmDestroy:
@@ -362,10 +384,7 @@ func onCreate(hwnd windows.HWND) {
 	// Before the rows: each registers its tooltip as it is built.
 	tipHwnd = createTooltip(hwnd)
 
-	rows = make([]row, 0, len(req.Lines))
-	for i, line := range req.Lines {
-		rows = append(rows, createRow(hwnd, i, line))
-	}
+	buildRows(hwnd)
 
 	copyHwnd = createButton(hwnd, copyLabelPtr, idCopy, bsDefPushButton)
 
@@ -377,6 +396,10 @@ func onCreate(hwnd windows.HWND) {
 	if hasUnset() {
 		unsetHwnd = createButton(hwnd, showUnsetPtr, idShowUnset, 0)
 	}
+	// iso3200.net…, leftmost — only when the caller can sign in at all.
+	if req.Account != nil {
+		acctBtnHwnd = createButton(hwnd, accountLabelPtr, idAccount, 0)
+	}
 
 	// Version label in the bottom-left with the Esc hint beside it, both
 	// vertically centred (SS_CENTERIMAGE) so they line up with the buttons
@@ -386,6 +409,40 @@ func onCreate(hwnd windows.HWND) {
 	measureFooter(hwnd)
 
 	layoutChildren(hwnd)
+}
+
+// buildRows creates every line's controls, in order.
+func buildRows(hwnd windows.HWND) {
+	rows = make([]row, 0, len(req.Lines))
+	for i, line := range req.Lines {
+		rows = append(rows, createRow(hwnd, i, line))
+	}
+}
+
+// rebuild replaces the rows with lines — the photograph read again after the
+// iso3200.net dialog changed the collection, so that a lens it now settles
+// stops being asked about. Text typed into the old rows is lost, which is the
+// price of re-reading; the dialog is not something one opens mid-edit.
+func rebuild(lines []Line) {
+	for _, r := range rows {
+		for _, h := range append([]windows.HWND{r.check, r.edit}, r.radios...) {
+			procDestroyWindow.Call(uintptr(h))
+		}
+	}
+	// The tooltip control holds a tool per destroyed control; a fresh one is
+	// simpler than deleting each.
+	procDestroyWindow.Call(uintptr(tipHwnd))
+	tipHwnd = createTooltip(mainHwnd)
+
+	req.Lines = lines
+	buildRows(mainHwnd)
+	if hasUnset() && unsetHwnd == 0 {
+		unsetHwnd = createButton(mainHwnd, showUnsetPtr, idShowUnset, 0)
+	}
+	resizeToContent(mainHwnd)
+	if copied {
+		copyOut()
+	}
 }
 
 // createButton makes a bottom-bar push button; style adds to the common set.
@@ -436,7 +493,7 @@ func measureFooter(hwnd windows.HWND) {
 // there is nothing in the line to include yet.
 func createRow(hwnd windows.HWND, i int, line Line) row {
 	visible := uintptr(0)
-	if !line.Unset {
+	if !line.Unset || showUnset || len(line.Choices) > 0 {
 		visible = wsVisible
 	}
 
@@ -463,9 +520,29 @@ func createRow(hwnd windows.HWND, i int, line Line) row {
 	)
 	procSendMessageW.Call(edit, wmSetFont, guiFont, 1)
 
-	r := row{check: windows.HWND(check), edit: windows.HWND(edit), unset: line.Unset}
+	r := row{check: windows.HWND(check), edit: windows.HWND(edit), unset: line.Unset, choices: line.Choices}
 	if line.Unset {
 		r.placeholder = line.Text
+	}
+
+	// The question, if there is one: a radio button per lens, none selected.
+	// Plain BS_RADIOBUTTON rather than the auto kind, so onPick alone decides
+	// what is selected and no group boundary has to be right for it.
+	for j, c := range line.Choices {
+		if j >= radioStride {
+			break
+		}
+		h, _, _ := procCreateWindowExW.Call(
+			0,
+			uintptr(unsafe.Pointer(buttonClass)),
+			uintptr(unsafe.Pointer(mustUTF16Ptr(c.Label))),
+			wsChild|visible|wsTabStop|bsRadioButton,
+			0, 0, 0, 0,
+			uintptr(hwnd), uintptr(idRadioBase+i*radioStride+j), uintptr(hInstance), 0,
+		)
+		procSendMessageW.Call(h, wmSetFont, guiFont, 1)
+		addTooltip(tipHwnd, hwnd, windows.HWND(h), radioTipPtr)
+		r.radios = append(r.radios, windows.HWND(h))
 	}
 
 	// The section's name in plain words, on both halves of the row, so hovering
@@ -506,8 +583,8 @@ func toggleUnset(hwnd windows.HWND) {
 		label = hideUnsetPtr
 	}
 	for _, r := range rows {
-		if !r.unset {
-			continue
+		if !r.unset || len(r.choices) > 0 {
+			continue // filled rows, and rows asking a question, stay put
 		}
 		procShowWindow.Call(uintptr(r.check), cmd)
 		procShowWindow.Call(uintptr(r.edit), cmd)
@@ -550,6 +627,38 @@ func onRowToggled(i int) {
 	}
 }
 
+// onPick answers a row's question: select the radio, put the chosen lens's row
+// text in the edit, include the row, and tell the caller, who remembers the
+// lens as one the photographer owns. A pick is a decision about the clipboard
+// as much as a tick is, so it re-copies on the same terms as onRowToggled.
+// The radios stay, so a wrong click is one more click to undo.
+func onPick(i, j int) {
+	if i < 0 || i >= len(rows) || j < 0 || j >= len(rows[i].choices) {
+		return
+	}
+	r := &rows[i]
+	for k, h := range r.radios {
+		state := uintptr(bstUnchecked)
+		if k == j {
+			state = bstChecked
+		}
+		procSendMessageW.Call(uintptr(h), bmSetCheck, state, 0)
+	}
+	c := r.choices[j]
+	setText(r.edit, c.Text)
+	r.unset = false // it holds a lens now, not just its label
+	procSendMessageW.Call(uintptr(r.check), bmSetCheck, bstChecked, 0)
+	procInvalidateRect.Call(uintptr(r.edit), 0, 1)
+	if req.Picked != nil {
+		if err := req.Picked(c.Key); err != nil {
+			ShowError("Your pick couldn't be remembered for next time:\n" + err.Error())
+		}
+	}
+	if copied {
+		copyOut()
+	}
+}
+
 // copyOut puts the current selection on the clipboard and remembers that
 // something is there. Best-effort: a clipboard momentarily held by another app
 // leaves the window untouched and the Copy button to try again.
@@ -578,15 +687,18 @@ func layoutChildren(hwnd windows.HWND) {
 	if editW < 40 {
 		editW = 40
 	}
-	var visible int32
+	y := int32(margin)
 	for _, r := range rows {
-		if r.unset && !showUnset {
+		if !r.shown() {
 			continue
 		}
-		y := margin + visible*(rowH+rowGap)
 		moveWindow(r.check, margin, y, checkW, rowH)
 		moveWindow(r.edit, editX, y, editW, rowH)
-		visible++
+		y += rowH + rowGap
+		for _, h := range r.radios {
+			moveWindow(h, editX+4, y, editW-4, radioH)
+			y += radioH + radioGap
+		}
 	}
 
 	barY := h - margin - btnH
@@ -595,6 +707,7 @@ func layoutChildren(hwnd windows.HWND) {
 	moveWindow(copyHwnd, w-margin-btnW, barY, btnW, btnH)
 	moveWindow(settingsHwnd, w-margin-2*btnW-btnGap, barY, btnW, btnH)
 	moveWindow(unsetHwnd, w-margin-3*btnW-2*btnGap, barY, btnW, btnH)
+	moveWindow(acctBtnHwnd, w-margin-4*btnW-3*btnGap, barY, btnW, btnH)
 }
 
 // clampMinSize answers WM_GETMINMAXINFO with the size that shows every visible
@@ -673,7 +786,7 @@ func moveWindow(h windows.HWND, x, y, w, ht int32) {
 func outputText() string {
 	var out []string
 	for _, r := range rows {
-		if r.unset && !showUnset {
+		if !r.shown() {
 			continue
 		}
 		if !isChecked(r.check) {

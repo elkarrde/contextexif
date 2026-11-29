@@ -161,6 +161,13 @@ func TestOptionalBoolDefaults(t *testing.T) {
 		t.Error("copy_on_open = true was not honoured")
 	}
 
+	if !(General{}).IdentifiesGear() {
+		t.Error("an absent identify_gear must mean the default, which is on")
+	}
+	if (General{IdentifyGear: &off}).IdentifiesGear() {
+		t.Error("identify_gear = false was not honoured")
+	}
+
 	if !(Section{}).CheckedByDefault() {
 		t.Error("an absent checked_by_default must mean the default, which is checked")
 	}
