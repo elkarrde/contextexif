@@ -12,7 +12,7 @@
 // after the artwork or the version changes:
 //
 //	go run cmd/contextexif/make_icon.go
-//	go run cmd/contextexif/make_icon.go -check dist/contextexif-0.9.1.exe
+//	go run cmd/contextexif/make_icon.go -check dist/contextexif-0.10.0.exe
 //
 // It picks up every PNG matching docs/icon*.png and orders them by size, so
 // adding a size is dropping the file in and re-running — there is no list to

@@ -24,6 +24,12 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-11-29
+
+A minor bump for `canonical_names`: it is off by default, but it is a new way
+for a name to be rendered, and the binary carries the catalogue whether or not
+it is switched on.
+
 ### Added
 
 - **`canonical_names`, off by default** — spells camera, lens, film, filter,
@@ -51,6 +57,17 @@ after that version, so `README.md` names it too.
   It went unnoticed until 0.9.1 shipped because every copy tested so far was
   *copied* to the Windows box rather than downloaded, and a copied file carries
   no mark. The first person to download a release is the first person to see it.
+
+### Fixed
+
+- **The docs no longer claim Explorer hands the app a whole selection.**
+  `MultiSelectModel = Document` does not batch: tested on real Windows
+  (2026-09-24), selecting 2–15 JPEGs launches one process per file, each with
+  one path — so a multi-selection opens one window per photograph, not the
+  "Select exactly one JPEG." dialog — and from 16 files up the verb is not
+  shown at all. No behaviour changed; `docs/DESIGN.md` §"Context menu /
+  invocation rules" and the comments in `internal/shellmenu` now say what
+  Windows actually does. The argv check stays as a guard for command-line use.
 
 
 ## [0.9.1] — 2026-08-28
