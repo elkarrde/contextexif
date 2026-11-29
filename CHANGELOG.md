@@ -28,9 +28,37 @@ after that version, so `README.md` names it too.
 
 A minor bump for `canonical_names`: it is off by default, but it is a new way
 for a name to be rendered, and the binary carries the catalogue whether or not
-it is switched on.
+it is switched on. Held back, before it shipped, to take the A-mount lens IDs
+with it — the first thing the iso3200.net catalogue *identifies* rather than
+spells.
 
 ### Added
+
+- **A-mount lens IDs, named by the catalogue** (with `canonical_names` on). A
+  Minolta, Konica Minolta or Sony A-mount body writes the lens as a number in
+  its MakerNote, and until now that number was not read: a Dynax 7D frame had no
+  🔭 line at all, and a Sony SLT showed only its own short form, `50mm F1.7`.
+  The iso3200.net catalogue now carries which lenses report which number, so the
+  app looks it up there — never in an ExifTool-style table, which misnames
+  third-party glass.
+
+  One number can mean several lenses (25551 is a Minolta 70-210mm F4 *and* three
+  Sigmas), so the catalogue's candidates are narrowed by the photograph itself:
+  the lens-reported LensInfo where a body writes it, then this frame's focal
+  length and widest aperture. A lens is named only when one is left, or when the
+  rest are generations of it the catalogue flags as indistinguishable (the
+  DT 18-55mm SAM and SAM II); anything else, nothing. It fills only a lens no
+  person wrote, replaces a camera's own string only when the two agree on focal
+  length and aperture, and reads the number only from a body the catalogue knows
+  on that mount — a Sony compact writing the same tag gets nothing. Pentax and
+  Nikon numbers stay unread: the catalogue has no system for them yet.
+
+  Over every test photograph (70) it changes exactly the six A-mount frames, the
+  lens line only, and agrees with kmd-exif on each.
+
+- **The embedded catalogue is refreshed** to the 2026-11-29 release, with
+  `geardb-names` v0.4.0 (the lens-ID rows; its `/my/api/` client is not used
+  yet, so not vendored either).
 
 - **`canonical_names`, off by default** — spells camera, lens, film, filter,
   scanner and developer names the way the iso3200.net catalogue does: `NIKON D800`

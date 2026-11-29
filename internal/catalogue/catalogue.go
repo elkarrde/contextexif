@@ -5,8 +5,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Package catalogue spells product names the way the iso3200.net catalogue does,
-// from a copy of its name index compiled into the binary: no network, now or
-// later. ./update-name-index.sh refreshes the copy at development time.
+// from a copy of its name index compiled into the binary: no network. The app
+// may later fetch fresher slices of it, opt-in (docs/ROADMAP.md, "mount packs");
+// this package reads only what is on disk. ./update-name-index.sh refreshes the
+// embedded copy at development time. lensid.go names the lens behind a lens ID.
 //
 // A wrong lens in a caption is worse than an oddly spelled one, so a name only
 // changes when it lands on exactly one catalogue record. An ambiguous or unknown

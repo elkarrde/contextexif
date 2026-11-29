@@ -24,8 +24,8 @@ import (
 // new lens, and on this library's own files they are wrong — a Cosina 19-35
 // decodes as "Sigma 30mm F1.4 DC HSM", a Sigma 50-200 as a 70-200. A lens line
 // naming a lens you do not own is worse than no lens line, so those cameras
-// render none, and identification is left to the iso3200.net camera/lens
-// database when it exists.
+// render none here, and identification is left to the iso3200.net camera/lens
+// database — which since 0.10.0 names the A-mount numbers (lensid.go).
 const (
 	tagPanasonicLens uint16 = 0x0051 // ASCII, e.g. "OLYMPUS DIGITAL 12-60mm Lens"
 	tagCanonLens     uint16 = 0x0095 // ASCII, e.g. "EF50mm f/1.4 USM"

@@ -245,7 +245,13 @@ adding another such maker is a two-line change.
 thing this app has always refused, the network. Neither is built here; kmd-exif
 (`../kmdexr`) built both first and is the reference for each.
 
-1. **Lens IDs in the name index — offline.** `geardb-names` v0.3.0 reads
+1. ~~**Lens IDs in the name index — offline.**~~ **Done in 0.10.0**
+   (2026-11-29), behind `canonical_names` — the reader, the narrowing and the
+   naming rule are in `STATUS.md` §"A-mount lens IDs". What it chose, for the
+   question below: the default is named only when everything else the evidence
+   leaves is a `needs_review` generation with the default's spec, so the SAM over
+   the SAM II, never the Minolta over a Sigma. The original note follows.
+   `geardb-names` v0.3.0 reads
    `records[].lens_types`, and `Index.LensesByID(system, value)` returns every
    lens that reports a number, the catalogue's default first. One system so
    far, `minolta_a` (the Minolta/Sony A-mount MakerNote LensType): 287 rows,

@@ -75,6 +75,11 @@ location_from_gps = "coords"
 # it fits exactly one catalogue record; anything else stays as the photograph
 # wrote it. Off by default, because the catalogue's spelling is not always the
 # one you'd want in a caption ("F4.5-5.6" can become "1:4.5-5.6").
+#
+# The same switch names the lens behind the number a Minolta or Sony A-mount body
+# writes: "Minolta AF 50mm F1.7" where a Sony SLT wrote "50mm F1.7", or a lens
+# line where there was none. Only when the photograph's focal length and aperture
+# leave one lens; a lens you wrote yourself is never replaced.
 canonical_names = false
 
 [[section]]

@@ -255,6 +255,27 @@ func TestFixtures(t *testing.T) {
 			absent: []string{"🔭", "PENTAX-FA", "28-70"},
 		},
 		{
+			// A-mount lens IDs, with canonical_names at its default (off): the
+			// number is not read, so the lens line is exactly what it was
+			// before the catalogue could name it. TestLensFromID turns it on.
+			file:   "lens-id-frame.jpg",
+			want:   []string{"📷: KONICA MINOLTA DYNAX 7D"},
+			absent: []string{"🔭"},
+		},
+		{
+			file:   "lens-id-generations.jpg",
+			want:   []string{"📷: KONICA MINOLTA DYNAX 7D"},
+			absent: []string{"🔭"},
+		},
+		{
+			file: "lens-id-sony.jpg",
+			want: []string{"🔭: 50mm F1.7"}, // the camera's own short form
+		},
+		{
+			file: "lens-id-human.jpg",
+			want: []string{"🔭: Minolta 70-210 F4 \"Beercan\""}, // from the Comments block
+		},
+		{
 			// The roll CLI Metadata Standard vocabulary — the designed primary
 			// source, hand-authored because the tool that will write it does
 			// not exist yet. Four of these fields no camera records and no
@@ -426,9 +447,6 @@ func TestAttributionSettings(t *testing.T) {
 	})
 }
 
-// TestGPSLocation covers the location_from_gps modes against the one fixture
-// that carries coordinates. The default (plain coordinates) is covered by the
-// fixture above; these are the alternatives and the off switch.
 // canonical_names reaches the rendered block; TestFixtures has it off, which is
 // what proves the setting's default changes nothing. Only the names change, and a
 // composed film line stays as written.
@@ -463,6 +481,72 @@ func TestCanonicalNames(t *testing.T) {
 	}
 }
 
+// TestLensFromID covers the A-mount lens ID (catalogue.LensByID) with
+// canonical_names on, one fixture per way the number can come out: settled by
+// the frame, settled by the catalogue's default among generations, replacing the
+// short name a Sony body writes — and the bodies that must stay blank.
+func TestLensFromID(t *testing.T) {
+	tests := []struct {
+		file, want string
+		absent     string
+	}{
+		// LensType 25551: a Minolta and three Sigmas; 210mm is past every Sigma's range.
+		{file: "lens-id-frame.jpg", want: "🔭: Minolta AF Zoom 70\u2013210mm F4", absent: "Sigma"},
+		// LensType 55: SAM and SAM II, same spec; the catalogue's default.
+		{file: "lens-id-generations.jpg", want: "🔭: Sony DT 18\u201355mm F3.5\u20135.6 SAM\n", absent: "SAM II"},
+		// LensType 25501 behind Sony's header; agrees with "50mm F1.7", so replaces it.
+		{file: "lens-id-sony.jpg", want: "🔭: Minolta AF 50mm F1.7"},
+		// A person's lens wins over the number, whatever the catalogue says.
+		{file: "lens-id-human.jpg", want: "🔭: Minolta 70-210 F4 \"Beercan\"", absent: "AF Zoom"},
+		// A Pentax writes a number too, but the catalogue has no Pentax system.
+		{file: "lens-makernote-numeric.jpg", absent: "🔭"},
+		// No MakerNote at all: the same Dynax 7D frame as lens-id-generations.
+		{file: "two-word-maker.jpg", absent: "🔭"},
+	}
+	cfg := testConfig(t)
+	cfg.General.CanonicalNames = true
+	for _, tt := range tests {
+		t.Run(tt.file, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", tt.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields, err := meta.Resolve(data, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := render.Block(cfg, fields)
+			if tt.want != "" && !strings.Contains(got, tt.want) {
+				t.Errorf("block is missing %q\n--- got\n%s", tt.want, got)
+			}
+			if tt.absent != "" && strings.Contains(got, tt.absent) {
+				t.Errorf("block unexpectedly contains %q\n--- got\n%s", tt.absent, got)
+			}
+		})
+	}
+
+	// The number is a standard-EXIF source: enable_exif_fallback = false keeps
+	// it out, as it keeps out LensModel.
+	t.Run("exif fallback off", func(t *testing.T) {
+		data, err := os.ReadFile(filepath.Join("testdata", "lens-id-frame.jpg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		off := cfg
+		off.General.EnableExifFallback = false
+		fields, err := meta.Resolve(data, off)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := render.Block(off, fields); strings.Contains(got, "🔭") {
+			t.Errorf("a lens line with enable_exif_fallback = false:\n%s", got)
+		}
+	})
+}
+
+// TestGPSLocation covers the location_from_gps modes against the one fixture
+// that carries coordinates. The default (plain coordinates) is covered by the
+// fixture above; these are the alternatives and the off switch.
 func TestGPSLocation(t *testing.T) {
 	tests := []struct {
 		mode   string

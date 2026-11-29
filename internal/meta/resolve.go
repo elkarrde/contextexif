@@ -73,14 +73,29 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 		}
 	}
 
-	// Layer 2: standard EXIF tags for anything still empty.
+	// Layer 2: standard EXIF tags for anything still empty. What it puts in
+	// Lens, if anything, is the camera's own string — kept aside for the lens
+	// ID below, which may replace it but never a lens a person wrote.
+	humanLens := fields["Lens"] != ""
 	if cfg.General.EnableExifFallback && d != nil {
 		resolveExifFallback(fields, d, payload)
 	}
+	cameraLens := ""
+	if !humanLens {
+		cameraLens = fields["Lens"]
+	}
 
-	// Off by default: the catalogue's spelling, for names landing on one record.
+	// Off by default: the catalogue's spelling, for names landing on one record,
+	// and the lens behind an A-mount lens ID (catalogue.LensByID).
 	if cfg.General.CanonicalNames {
 		catalogue.Canonicalise(fields)
+		if !humanLens && cfg.General.EnableExifFallback {
+			if e, ok := lensEvidence(d, payload); ok {
+				if name, ok := catalogue.LensByID(e, cameraLens); ok {
+					fields["Lens"] = name
+				}
+			}
+		}
 	}
 
 	// The 🌐 line from GPS, only when no one wrote a place name.
@@ -222,7 +237,8 @@ func resolveExifFallback(fields map[string]string, d *exif.Data, payload []byte)
 	setIfEmpty(fields, "Lens", asciiEntry(d, exif.ExifIFD, tagLensModel))
 	// Last: the makers that write the lens name as text in MakerNote. The
 	// standard LensModel tag wins where both exist (makernote.go explains why
-	// the numeric-ID makers are not read at all).
+	// the numeric-ID makers are not read here; lensid.go reads the A-mount's
+	// for the catalogue, under canonical_names).
 	setIfEmpty(fields, "Lens", makerNoteLens(d, payload))
 
 	if num, den, ok := rationalOf(d, exif.ExifIFD, tagExposureTime); ok {

@@ -233,6 +233,50 @@ var fixtures = []struct {
 			"fails the day somebody adds one",
 	},
 	{
+		src:           "PICT0836_Beercan.JPG",
+		dst:           "lens-id-frame.jpg",
+		local:         true,
+		keepMakerNote: true,
+		why: "an A-mount lens ID the frame has to settle: a Dynax 7D writes " +
+			"LensType 25551, which the catalogue gives to a Minolta 70-210mm " +
+			"F4 and three Sigmas, and no LensInfo or LensModel. Only this " +
+			"frame's focal length, 210mm, past the Sigmas' 200mm long end, " +
+			"leaves the Minolta — with canonical_names on. Off, no lens line",
+	},
+	{
+		src:           "PICT0846_SAL-1855.JPG",
+		dst:           "lens-id-generations.jpg",
+		local:         true,
+		keepMakerNote: true,
+		why: "an A-mount lens ID no evidence can settle: LensType 55 is the " +
+			"Sony DT 18-55mm SAM and the SAM II, same spec, which the " +
+			"catalogue flags needs_review with the SAM as its default — the " +
+			"one ambiguity the reader names rather than leaving blank",
+	},
+	{
+		src:           "PICT0836_Beercan.JPG",
+		dst:           "lens-id-human.jpg",
+		local:         true,
+		keepMakerNote: true,
+		derived:       true,
+		setComments:   "Lens: Minolta 70-210 F4 \"Beercan\"\n",
+		why: "the same Beercan frame as lens-id-frame, with a lens a person " +
+			"wrote in a hand-authored Comments block. The lens ID would name " +
+			"it too, and must not: a number never overrides what somebody " +
+			"wrote, only what a camera did",
+	},
+	{
+		src:           "DSC01588_AF50_1.7_long-exp_GPS.JPG",
+		dst:           "lens-id-sony.jpg",
+		local:         true,
+		keepMakerNote: true,
+		keepGPS:       true, // the same coordinates gps-long-exposure.jpg already carries
+		why: "a Sony SLT body: LensType 25501 behind a \"SONY DSC\" MakerNote " +
+			"header, LensInfo, and the short LensModel Sony writes for Minolta " +
+			"glass (\"50mm F1.7\"), which the catalogue's name replaces because " +
+			"the two agree on focal length and aperture",
+	},
+	{
 		src:     "Scan-241229-0039 (M28) es.jpg",
 		dst:     "roll-standard-vocabulary.jpg",
 		dropXMP: true,

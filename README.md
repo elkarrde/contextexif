@@ -94,16 +94,22 @@ Fields are filled in precedence order — first hit wins per field:
 3. **Standard EXIF tags** — camera (`Make`+`Model`), lens (`LensModel`), and the
    exposure line (exposure time, aperture, EI, focal length), used only as a
    fallback and only when `enable_exif_fallback` is set. Where a camera wrote
-   the lens name as text in its MakerNote (Panasonic, Canon) that is read too;
-   makers that write a numeric lens ID instead are **not** decoded, because
-   doing so needs a lookup table and those tables misidentify third-party
-   lenses. No lens line is better than the wrong lens.
+   the lens name as text in its MakerNote (Panasonic, Canon) that is read too.
+   Makers that write a numeric lens ID instead are decoded only through the
+   iso3200.net catalogue, with `canonical_names` on (below) — never through an
+   ExifTool-style lookup table, which misidentifies third-party lenses. No lens
+   line is better than the wrong lens.
 4. **ImageDescription / dc:description** — last resort, display only.
 
 With `canonical_names = true`, a camera, lens, film, filter, scanner or developer
 name that fits exactly one record of the iso3200.net catalogue is then respelled
-the catalogue's way. The catalogue is built into the binary, so nothing goes over
-a network. Off by default.
+the catalogue's way. The same switch lets the catalogue name the lens behind the
+number a Minolta or Sony A-mount body writes (`Minolta AF 50mm F1.7` where a Sony
+SLT wrote only `50mm F1.7`, or a lens line where there was none), but only when
+the photograph's own focal length and aperture leave one lens, or the catalogue
+marks the rest as generations of it it cannot tell apart. A lens a person wrote is
+never replaced. The catalogue is built into the binary, so nothing goes over a
+network. Off by default.
 
 If every field in a section is empty, the whole line is dropped — no blank lines,
 no placeholder dashes.

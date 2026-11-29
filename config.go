@@ -58,7 +58,8 @@ type General struct {
 	// CanonicalNames rewrites a product name that lands on exactly one record of
 	// the embedded iso3200.net catalogue into the catalogue's spelling. Off by
 	// default: the catalogue's spelling isn't always the better caption, and the
-	// zero value of a config.toml predating the key means the same. See
+	// zero value of a config.toml predating the key means the same. It also
+	// lets the catalogue name an A-mount lens ID (catalogue.LensByID). See
 	// internal/catalogue.
 	CanonicalNames bool `toml:"canonical_names,omitempty"`
 }
