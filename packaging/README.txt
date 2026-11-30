@@ -67,6 +67,19 @@ Otherwise:
 
 Hover any line to see which section it is.
 
+When a photograph doesn't say exactly which lens it was - a Minolta or Sony
+body records a number that fits several lenses, a name like "18-70" fits two,
+or a lens name has a typo in it - the lens line asks: one button per lens,
+and "Keep as written" when there is a written name to keep. Nothing from that
+line is copied until you pick. Your answer is remembered, so the next
+photograph with the same lens or the same name doesn't ask again.
+
+The "iso3200.net..." button connects your lens collection on iso3200.net:
+make a key on the key page it opens, paste it in, and press Log in. A lens
+you own then settles most of those questions before they are asked. That
+button (Log in, Sync now) is the only thing that ever goes online; opening a
+photograph reads the copy kept on your computer.
+
 
 Uninstalling
 ------------
@@ -77,7 +90,10 @@ Any one of:
   - uninstall.bat, if you still have this folder
 
 Your settings file is kept, in %APPDATA%\contextexif, in case you install
-again. Delete that folder by hand if you want it gone.
+again, together with your answers to the lens questions and - if you logged
+in - your iso3200.net key and a copy of your lens collection. Log out first
+(the "iso3200.net..." button) to remove the key, or delete that folder by
+hand if you want all of it gone.
 
 
 About

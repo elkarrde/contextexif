@@ -103,8 +103,8 @@ collection and the questions, since the three are one feature.
   shows them with an en dash.
 
   Off because the catalogue's spelling is not always the better caption
-  (`F4.5-5.6` can become `1:4.5-5.6`). The binary grows by about 1.6 MB whether
-  it is on or off; a run with it on takes about 0.1 s longer.
+  (`F4.5-5.6` can become `1:4.5-5.6`). A run with it on takes about 0.1 s longer.
+
 
 - **The embedded catalogue is refreshed** to the 2026-11-29 release, with
   `geardb-names` v0.4.0: the lens-ID rows, and the `/my/api/` client behind the
@@ -129,6 +129,10 @@ collection and the questions, since the three are one feature.
 
 - **The window is 700 pixels wide by default** (was 620), to fit the fourth
   button beside the version and the Esc hint.
+
+- **The binary is bigger: 12.3 MB, from 3.8 MB in 0.9.1.** The embedded
+  catalogue is about 1.6 MB of it; most of the rest is Go's HTTPS stack, which
+  the iso3200.net sign-in needs. Still one self-contained file.
 
 ### Fixed
 
