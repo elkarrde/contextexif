@@ -34,8 +34,10 @@ boxes only shape what lands on the clipboard — they do not touch the JPEG.
 
    When the photograph leaves its lens open — a number that fits several lenses,
    or a name like `18-70` — and your lenses can't settle it, the 🔭 row asks:
-   one radio button per lens, nothing copied until you pick. Your pick is
-   remembered as a lens you own, so the next photograph doesn't ask again.
+   one radio button per lens, nothing copied until you pick, and **Keep as
+   written** when the file names the lens itself. The same goes for a typo in a
+   lens name. Your pick is remembered — as a lens you own, and as what that name
+   means — so the next photograph doesn't ask again.
 
    Set `copy_on_open = false` if you would rather nothing reached the clipboard
    until you press **Copy** — handy for reading a file's metadata without
@@ -111,10 +113,14 @@ by default) it identifies a lens the file leaves open. A Minolta or Sony A-mount
 body writes its lens as a number: the catalogue names it (`Minolta AF 50mm F1.7`
 where a Sony SLT wrote only `50mm F1.7`, or a lens line where there was none),
 narrowed by the photograph's own focal length and aperture. A name that is only a
-spec (`18-70`) is matched against the lenses of the camera's mount. When several
-lenses remain, the one you own settles it — from your iso3200.net collection, or
-from an answer you gave the window before — and otherwise the window asks. A lens
-a person wrote is never replaced by a number.
+spec (`18-70`) is matched against the lenses of the camera's mount, and a typo a
+person wrote (`smc Pentx-M 28mm F2.8`) gets the catalogue's spellings that fit
+the mount. When several lenses remain, the one you own settles it — from your
+iso3200.net collection, or from an answer you gave the window before — and
+otherwise the window asks, with **Keep as written** whenever there is a written
+name to keep. What you answer about a name is remembered for that name on that
+mount, so a typo is corrected once. A lens a person wrote is never replaced by a
+number, and nothing is ever written back to the file.
 
 With `canonical_names = true` (off by default), a camera, lens, film, filter,
 scanner or developer name that fits exactly one catalogue record is also
@@ -126,10 +132,11 @@ Your lens collection on iso3200.net settles most questions before the window has
 to ask. Press **iso3200.net…**, make a key on the key page it opens, and paste it
 in: the app checks it, then keeps the key and a copy of your lenses beside
 `config.toml` (`iso3200.key`, `collection.json`; your window answers are in
-`lenses.json`), readable by you only. **Log in and Sync now are the only times the
+`lenses.json` and `spellings.json`), readable by you only. **Log in and Sync now are the only times the
 app goes online** — opening a photograph reads the copy on disk, so a window
 never waits on a connection. Log out removes the key and the copy and keeps your
-answers. For now `/my/api/` answers from the home network only;
+answers. Delete a line from `spellings.json`, or the file, to be asked about a
+name again. For now `/my/api/` answers from the home network only;
 `CONTEXTEXIF_SERVER` points the app at another server.
 
 If every field in a section is empty, the whole line is dropped — no blank lines,

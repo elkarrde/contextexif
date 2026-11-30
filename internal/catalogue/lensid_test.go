@@ -124,7 +124,7 @@ func TestIdentifyByID(t *testing.T) {
 // catalogue record but fits two A-mount lenses by spec.
 func TestIdentifyName(t *testing.T) {
 	const a55 = "SONY SLT-A55V"
-	got := IdentifyName("18-70", a55, nil)
+	got := IdentifyName("18-70", a55, true, Known{})
 	want := "Konica Minolta AF DT 18\u201370mm F3.5\u20135.6 D | Sony DT 18\u201370mm F3.5\u20135.6"
 	var offered []string
 	for _, c := range got.Choices {
@@ -134,7 +134,7 @@ func TestIdentifyName(t *testing.T) {
 		t.Fatalf("18-70 on an A55 = %+v, want %s", got, want)
 	}
 	sony := got.Choices[1]
-	owned := IdentifyName("18-70", "SONY SLT-A55V", func(s string) bool { return s == sony.Slug })
+	owned := IdentifyName("18-70", "SONY SLT-A55V", true, Known{Owns: func(s string) bool { return s == sony.Slug }})
 	if owned.Name != sony.Name {
 		t.Errorf("owning the Sony: %+v", owned)
 	}
@@ -150,22 +150,22 @@ func TestIdentifyName(t *testing.T) {
 		{"18-70", "?"},                                   // no camera, no mount to search
 		{"18-70", ""},
 	} {
-		if got := IdentifyName(tt.raw, tt.camera, nil); got.Settled() || got.Choices != nil {
+		if got := IdentifyName(tt.raw, tt.camera, true, Known{}); got.Settled() || got.Choices != nil {
 			t.Errorf("%q on %q: want nothing, got %+v", tt.raw, tt.camera, got)
 		}
 	}
 
 	// The aperture, when written, narrows the spec search too.
 	for _, raw := range []string{"18-70mm F3.5-5.6", "18-70mm f/3.5-5.6"} {
-		if got := IdentifyName(raw, a55, nil); len(got.Choices) != 2 {
+		if got := IdentifyName(raw, a55, true, Known{}); len(got.Choices) != 2 {
 			t.Errorf("%q: %+v, want the same two", raw, got)
 		}
 	}
-	if got := IdentifyName("18-70mm F4", a55, nil); got.Settled() || got.Choices != nil {
+	if got := IdentifyName("18-70mm F4", a55, true, Known{}); got.Settled() || got.Choices != nil {
 		t.Errorf("no A-mount 18-70mm F4 exists: %+v", got)
 	}
 	// A written f-number is exact: F1.7 is not an F1.8 lens.
-	for _, c := range IdentifyName("50mm F1.7", a55, nil).Choices {
+	for _, c := range IdentifyName("50mm F1.7", a55, true, Known{}).Choices {
 		if strings.Contains(c.Name, "F1.8") {
 			t.Errorf("50mm F1.7 offered %q", c.Name)
 		}
@@ -176,12 +176,12 @@ func TestIdentifyName(t *testing.T) {
 // the photographer owns it.
 func TestIdentifyNameOneMatch(t *testing.T) {
 	const a55 = "SONY SLT-A55V"
-	got := IdentifyName("70-210mm F4", a55, nil)
+	got := IdentifyName("70-210mm F4", a55, true, Known{})
 	if got.Settled() || len(got.Choices) != 1 {
 		t.Fatalf("70-210mm F4 on an A55 = %+v, want one choice", got)
 	}
 	slug := got.Choices[0].Slug
-	if owned := IdentifyName("70-210mm F4", a55, func(s string) bool { return s == slug }); !owned.Settled() {
+	if owned := IdentifyName("70-210mm F4", a55, true, Known{Owns: func(s string) bool { return s == slug }}); !owned.Settled() {
 		t.Errorf("owning it should settle it: %+v", owned)
 	}
 }
@@ -224,5 +224,93 @@ func TestSettle(t *testing.T) {
 				t.Errorf("settle = %q / %q, want %q / %q", got.Name, offered, tt.want, tt.choices)
 			}
 		})
+	}
+}
+
+// A typo the catalogue can suggest spellings for is asked about — and only
+// asked: the suggestions are fuzzy, so owning one of them reorders the list but
+// settles nothing.
+func TestIdentifyNameTypo(t *testing.T) {
+	const a55 = "SONY SLT-A55V"
+	got := IdentifyName("Minolat AF 50mm F1.7", a55, true, Known{})
+	if got.Settled() || len(got.Choices) < 2 || got.Choices[0].Name != "Minolta AF 50mm F1.7" {
+		t.Fatalf("a typo: %+v, want a question led by the Minolta AF 50mm F1.7", got)
+	}
+	if got.Key == "" {
+		t.Error("a question about a written name has no key to remember the answer under")
+	}
+	var f14 string
+	for _, c := range got.Choices {
+		if c.Name == "Minolta AF 50mm F1.4" {
+			f14 = c.Slug
+		}
+	}
+	if f14 == "" {
+		t.Fatalf("the F1.4 is not among the suggestions: %+v", got.Choices)
+	}
+	owned := IdentifyName("Minolat AF 50mm F1.7", a55, true, Known{Owns: func(s string) bool { return s == f14 }})
+	if owned.Settled() || len(owned.Choices) == 0 || owned.Choices[0].Slug != f14 {
+		t.Errorf("owning the F1.4 should put it first and settle nothing: %+v", owned)
+	}
+
+	// A lens-ID question has no text to keep, so no key.
+	if id := IdentifyByID(LensEvidence{System: names.MinoltaA, ID: 55, Camera: "KONICA MINOLTA DYNAX 7D"}, "", nil); id.Key != "" || len(id.Choices) == 0 {
+		t.Errorf("a lens-ID question: %+v, want choices and no key", id)
+	}
+}
+
+// An answer the photographer gave about a written name settles it next time:
+// a lens, or "keep it as written". It is found by spelling key, so it holds for
+// the same text however it is cased or dashed, but not on another mount.
+func TestIdentifyNameSpelling(t *testing.T) {
+	const a55, k5 = "SONY SLT-A55V", "PENTAX K-5"
+	q := IdentifyName("Minolat AF 50mm F1.7", a55, true, Known{})
+	if q.Key == "" || len(q.Choices) == 0 {
+		t.Fatalf("no question to answer: %+v", q)
+	}
+	pick := q.Choices[0]
+	said := map[string]string{q.Key: pick.Slug}
+	known := Known{Spelling: func(k string) (string, bool) { s, ok := said[k]; return s, ok }}
+
+	if got := IdentifyName("Minolat AF 50mm F1.7", a55, true, known); got.Name != pick.Name {
+		t.Errorf("answered: %+v, want %q", got, pick.Name)
+	}
+	if got := IdentifyName("MINOLAT af 50mm f1.7", a55, true, known); got.Name != pick.Name {
+		t.Errorf("the same text, cased differently: %+v", got)
+	}
+
+	said[q.Key] = "" // keep as written
+	if got := IdentifyName("Minolat AF 50mm F1.7", a55, true, known); got.Settled() || got.Choices != nil {
+		t.Errorf("kept as written: %+v, want nothing", got)
+	}
+
+	said[q.Key] = "a-slug-the-catalogue-dropped"
+	if got := IdentifyName("Minolat AF 50mm F1.7", a55, true, known); len(got.Choices) == 0 {
+		t.Errorf("an answer naming a lost record should ask again: %+v", got)
+	}
+
+	if SpellingKey("50mm F1.7", a55) == SpellingKey("50mm F1.7", k5) {
+		t.Error("one spelling key for two mounts: an answer on a Minolta would rename a Pentax lens")
+	}
+	if !strings.HasSuffix(SpellingKey("50mm F1.7", a55), "@minolta-sony-a") {
+		t.Errorf("key %q does not name the mount", SpellingKey("50mm F1.7", a55))
+	}
+}
+
+// Suggestions are for a name a person wrote, and only those that fit the
+// camera's mount — both learned from the library: a GF2 writes "OLYMPUS M.45mm
+// F1.8", which the catalogue spells differently, and the one suggestion it had
+// was an OM-mount 50mm.
+func TestIdentifyNameTypoGuards(t *testing.T) {
+	const a55 = "SONY SLT-A55V"
+	if got := IdentifyName("Minolat AF 50mm F1.7", a55, false, Known{}); got.Settled() || got.Choices != nil {
+		t.Errorf("a camera's own string got suggestions: %+v", got)
+	}
+	if got := IdentifyName("OLYMPUS M.45mm F1.8", "Panasonic DMC-GF2", true, Known{}); got.Choices != nil {
+		t.Errorf("suggestions off the camera's mount: %+v", got)
+	}
+	// A camera's bare spec still asks: "50mm F1.7" does not say which lens.
+	if got := IdentifyName("50mm F1.7", a55, false, Known{}); len(got.Choices) == 0 {
+		t.Errorf("a camera's bare spec should still ask: %+v", got)
 	}
 }

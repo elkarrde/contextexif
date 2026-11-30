@@ -305,6 +305,27 @@ var fixtures = []struct {
 			"`Filter`, and `Push/Pull`",
 	},
 	{
+		src:           "P1080364.JPG",
+		dst:           "lens-camera-string.jpg",
+		keepMakerNote: true,
+		why: "a lens name a camera wrote in its own spelling (a G3's Panasonic " +
+			"MakerNote: \"LEICA DG SUMMILUX 25/F1.4\"), which the catalogue " +
+			"does not know as written but can suggest four close spellings " +
+			"for. It is the maker's name, not a typo, so nothing is asked: " +
+			"suggestions are for names a person wrote",
+	},
+	{
+		src:         "Scan-241229-0039 (M28) es.jpg",
+		dst:         "lens-typo.jpg",
+		dropXMP:     true,
+		derived:     true,
+		setComments: "Lens: smc Pentx-M 28mm F2.8\n",
+		why: "a typo in a lens name a person wrote, the way one reaches a file " +
+			"through a tagging tool: \"Pentx\". The catalogue knows no such " +
+			"lens but suggests the right one first, so the window asks, with " +
+			"Keep as written beside it — and remembers the answer for the text",
+	},
+	{
 		src:     "Scan-241229-0039 (M28) es.jpg",
 		dst:     "comments-sparse.jpg",
 		dropXMP: true,
@@ -358,7 +379,16 @@ func main() {
 		if err != nil {
 			fatal("%s: %v", f.src, err)
 		}
-		if err := verify(in, out, cfg, f.derived); err != nil {
+		// A dropped MakerNote takes any lens ID with it by design, so a
+		// fixture without one is compared with identification off; one that
+		// keeps it is compared with it on, which is what proves the note
+		// survives the rebuild with its lens ID still readable.
+		vcfg := cfg
+		if !f.keepMakerNote {
+			off := false
+			vcfg.General.IdentifyGear = &off
+		}
+		if err := verify(in, out, vcfg, f.derived); err != nil {
 			fatal("%s: %v", f.src, err)
 		}
 		path := filepath.Join(outDir, f.dst)

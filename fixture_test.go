@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"codeberg.org/elkarrde/contextexif"
+	"codeberg.org/elkarrde/contextexif/internal/catalogue"
 	"codeberg.org/elkarrde/contextexif/internal/meta"
 	"codeberg.org/elkarrde/contextexif/internal/render"
 )
@@ -270,6 +271,16 @@ func TestFixtures(t *testing.T) {
 		{
 			file: "lens-id-sony.jpg",
 			want: []string{"🔭: Minolta AF 50mm F1.7"}, // replaces the camera's "50mm F1.7"
+		},
+		{
+			file: "lens-camera-string.jpg",
+			want: []string{"🔭: LEICA DG SUMMILUX 25/F1.4"}, // from MakerNote, as the camera wrote it
+		},
+		{
+			// A typo a person wrote: asked about in the window, so the block
+			// keeps it as written. TestIdentifyGear covers the answers.
+			file: "lens-typo.jpg",
+			want: []string{"🔭: smc Pentx-M 28mm F2.8"},
 		},
 		{
 			file: "lens-id-human.jpg",
@@ -521,6 +532,13 @@ func TestIdentifyGear(t *testing.T) {
 		{name: "a bare spec: the one owned", file: "gps-long-exposure.jpg", owns: owning("minolta-af-50mm-f17-rs"),
 			lens: "Minolta AF 50mm F1.7 RS"},
 		{name: "a Pentax number is not read", file: "lens-makernote-numeric.jpg"},
+		// The camera's own spelling, which has close catalogue spellings: not a
+		// typo, so not asked about. Respelling it is canonical_names'.
+		{name: "a camera's own spelling is not a typo", file: "lens-camera-string.jpg", lens: "LEICA DG SUMMILUX 25/F1.4"},
+		// A typo a person wrote: asked, the right spelling first, never settled
+		// by ownership. What they answer is TestIdentifyGearSpellings'.
+		{name: "a typo: asked", file: "lens-typo.jpg", lens: "smc Pentx-M 28mm F2.8",
+			ask: []string{"smc-pentax-m-28mm-f28", "smc-pentax-m-28mm-f2", "smc-pentax-f-28mm-f28", "smc-pentax-a-28mm-f28", "smc-pentax-28mm-f2"}},
 		{name: "a named lens the catalogue lacks is left alone", file: "digital-exif-filter.jpg",
 			lens: "Photoline AF Wide II 24mm F2.8"},
 	}
@@ -531,7 +549,7 @@ func TestIdentifyGear(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			res, err := meta.Analyse(data, cfg, tt.owns)
+			res, err := meta.Analyse(data, cfg, catalogue.Known{Owns: tt.owns})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -539,7 +557,7 @@ func TestIdentifyGear(t *testing.T) {
 				t.Errorf("Lens = %q, want %q", got, tt.lens)
 			}
 			var asked []string
-			for _, c := range res.Questions["Lens"] {
+			for _, c := range res.Questions["Lens"].Choices {
 				asked = append(asked, c.Slug)
 			}
 			if strings.Join(asked, " ") != strings.Join(tt.ask, " ") {
@@ -547,6 +565,24 @@ func TestIdentifyGear(t *testing.T) {
 			}
 		})
 	}
+
+	// A question about a written name carries the key its answer is kept under;
+	// one about a lens ID does not.
+	t.Run("question keys", func(t *testing.T) {
+		for file, wantKey := range map[string]bool{"lens-typo.jpg": true, "gps-long-exposure.jpg": true, "lens-id-generations.jpg": false} {
+			data, err := os.ReadFile(filepath.Join("testdata", file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := meta.Analyse(data, cfg, catalogue.Known{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := res.Questions["Lens"].Key != ""; got != wantKey {
+				t.Errorf("%s: key %q, want one: %v", file, res.Questions["Lens"].Key, wantKey)
+			}
+		}
+	})
 
 	// Both switches keep the catalogue out. identify_gear = false is the app as
 	// it was before; enable_exif_fallback = false keeps the number out, since
@@ -562,13 +598,54 @@ func TestIdentifyGear(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				res, err := meta.Analyse(data, cfg, nil)
+				res, err := meta.Analyse(data, cfg, catalogue.Known{})
 				if err != nil {
 					t.Fatal(err)
 				}
 				if res.Fields["Lens"] != "" || res.Questions != nil {
 					t.Errorf("%s: lens %q, questions %v", f, res.Fields["Lens"], res.Questions)
 				}
+			}
+		})
+	}
+}
+
+// TestIdentifyGearSpellings is the typo fixture answered: a lens, which then
+// replaces the typo; "keep as written", which then asks nothing; and either
+// answer found again by the key the question carried.
+func TestIdentifyGearSpellings(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "lens-typo.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig(t)
+	first, err := meta.Analyse(data, cfg, catalogue.Known{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := first.Questions["Lens"]
+	if q.Key == "" || len(q.Choices) == 0 {
+		t.Fatalf("no question to answer: %+v", q)
+	}
+	for _, tt := range []struct {
+		name, answer, lens string
+	}{
+		{"answered with a lens", q.Choices[0].Slug, "smc Pentax-M 28mm F2.8"},
+		{"kept as written", "", "smc Pentx-M 28mm F2.8"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			known := catalogue.Known{Spelling: func(k string) (string, bool) {
+				if k == q.Key {
+					return tt.answer, true
+				}
+				return "", false
+			}}
+			res, err := meta.Analyse(data, cfg, known)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Fields["Lens"] != tt.lens || res.Questions != nil {
+				t.Errorf("lens %q, questions %v; want %q and none", res.Fields["Lens"], res.Questions, tt.lens)
 			}
 		})
 	}

@@ -81,12 +81,13 @@ canonical_names = false
 # (built into this file). A Minolta or Sony A-mount body writes its lens as a
 # number: "Minolta AF 50mm F1.7" where a Sony SLT wrote only "50mm F1.7", or a
 # lens line where there was none. And a name can fit several lenses ("18-70" on
-# an A55 is a Minolta or a Sony). What the photograph's own focal length and
-# aperture cannot settle is settled by the lenses you own — your iso3200.net
-# collection, once you log in with the window's iso3200.net button, and the
-# answers you give in the window — and what those cannot settle, the window
-# asks, with one button per lens. Nothing goes online except when you log in or
-# sync.
+# an A55 is a Minolta or a Sony), or have a typo in it ("smc Pentx-M"). What the
+# photograph's own focal length and aperture cannot settle is settled by the
+# lenses you own — your iso3200.net collection, once you log in with the
+# window's iso3200.net button, and the answers you give in the window — and what
+# those cannot settle, the window asks, with one button per lens and "Keep as
+# written" for a name. Answers are remembered (lenses.json, spellings.json, beside
+# this file). Nothing goes online except when you log in or sync.
 identify_gear = true
 
 [[section]]

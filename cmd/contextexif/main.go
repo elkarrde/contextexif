@@ -25,6 +25,8 @@ import (
 	"strings"
 
 	"codeberg.org/elkarrde/contextexif"
+	"codeberg.org/elkarrde/contextexif/internal/account"
+	"codeberg.org/elkarrde/contextexif/internal/catalogue"
 	"codeberg.org/elkarrde/contextexif/internal/meta"
 	"codeberg.org/elkarrde/contextexif/internal/render"
 	"codeberg.org/elkarrde/contextexif/internal/setup"
@@ -115,16 +117,19 @@ func run(path string) error {
 	nameTheOwner(&cfg.Attribution)
 
 	acct := theAccount()
+	var picks map[string]pick // what each choice on screen does when picked
 	read := func() ([]ui.Line, error) {
-		var owns func(string) bool
+		var known catalogue.Known
 		if acct != nil {
-			owns = acct.Owns()
+			known = catalogue.Known{Owns: acct.Owns(), Spelling: acct.Spelling()}
 		}
-		res, err := meta.Analyse(data, cfg, owns)
+		res, err := meta.Analyse(data, cfg, known)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
-		return presentable(cfg, res), nil
+		lines, p := presentable(cfg, res)
+		picks = p
+		return lines, nil
 	}
 	lines, err := read()
 	if err != nil {
@@ -139,7 +144,7 @@ func run(path string) error {
 		Settings:   func() error { return openSettings(cfg) },
 	}
 	if acct != nil {
-		req.Picked = acct.Remember
+		req.Picked = func(key string) error { return picks[key].remember(acct) }
 		req.Account = accountUI(acct, func() []ui.Line {
 			if l, err := read(); err == nil {
 				return l
@@ -181,8 +186,11 @@ func nameTheOwner(a *contextexif.Attribution) {
 // A field the catalogue could not settle becomes radio buttons under the row
 // of the section that shows it. Each choice carries the whole row as it would
 // read with that lens, rendered here, so the window only swaps text and never
-// needs to know what a section or a joiner is.
-func presentable(cfg contextexif.Config, res *meta.Result) []ui.Line {
+// needs to know what a section or a joiner is. A question about a written name
+// also offers "Keep as written", since leaving the photographer's text alone is
+// an answer too. What a pick means to remember is returned beside the rows,
+// under the choice's Key, which is all the window hands back.
+func presentable(cfg contextexif.Config, res *meta.Result) ([]ui.Line, map[string]pick) {
 	lines := render.Lines(cfg, res.Fields)
 	out := make([]ui.Line, 0, len(lines))
 	for _, l := range lines {
@@ -190,12 +198,13 @@ func presentable(cfg contextexif.Config, res *meta.Result) []ui.Line {
 			Text: l.Text, Checked: l.Checked, Unset: l.Unset, Tooltip: l.Label,
 		})
 	}
-	for field, choices := range res.Questions {
+	picks := map[string]pick{}
+	for field, q := range res.Questions {
 		i := sectionShowing(cfg, lines, field)
 		if i < 0 {
 			continue // no section renders this field: nothing to ask about
 		}
-		for _, c := range choices {
+		for j, c := range q.Choices {
 			alt := make(map[string]string, len(res.Fields))
 			for k, v := range res.Fields {
 				alt[k] = v
@@ -203,12 +212,43 @@ func presentable(cfg contextexif.Config, res *meta.Result) []ui.Line {
 			alt[field] = c.Name
 			for _, l := range render.Lines(cfg, alt) {
 				if l.Key == lines[i].Key {
-					out[i].Choices = append(out[i].Choices, ui.Choice{Label: c.Name, Text: l.Text, Key: c.Slug})
+					key := fmt.Sprintf("%s/%d", field, j)
+					out[i].Choices = append(out[i].Choices, ui.Choice{Label: c.Name, Text: l.Text, Key: key})
+					picks[key] = pick{slug: c.Slug, spelling: q.Key}
 				}
 			}
 		}
+		if q.Key != "" && res.Fields[field] != "" && !lines[i].Unset {
+			key := field + "/keep"
+			out[i].Choices = append(out[i].Choices, ui.Choice{
+				Label: "Keep as written: " + res.Fields[field], Text: lines[i].Text, Key: key,
+			})
+			picks[key] = pick{spelling: q.Key, keep: true}
+		}
 	}
-	return out
+	return out, picks
+}
+
+// pick is what one choice in the window means to remember.
+type pick struct {
+	slug     string // the lens picked, remembered as one the photographer owns
+	spelling string // the written name's spelling key, if the question was about one
+	keep     bool   // "keep as written": the name means what it says
+}
+
+// remember records a pick: the lens as owned, and what the written name means.
+// The zero pick — a key this reading doesn't have — remembers nothing.
+func (p pick) remember(a *account.Account) error {
+	if p.keep {
+		return a.RememberSpelling(p.spelling, "")
+	}
+	if p.slug == "" {
+		return nil
+	}
+	if err := a.Remember(p.slug); err != nil {
+		return err
+	}
+	return a.RememberSpelling(p.spelling, p.slug)
 }
 
 // sectionShowing is the index of the line whose section renders field, or -1.

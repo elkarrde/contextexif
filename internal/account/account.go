@@ -4,11 +4,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Package account is the lenses the photographer owns, as far as this computer
-// knows: their iso3200.net collection, fetched with a key they made there, and
-// the answers they gave the window when it asked which lens a photograph was
-// taken with. Both say "I have had this lens", by catalogue slug, and Owns reads
-// them as one.
+// Package account is what this computer knows about the photographer's lenses:
+// their iso3200.net collection, fetched with a key they made there, and the
+// answers they gave the window when it asked which lens a photograph was taken
+// with. Both say "I have had this lens", by catalogue slug, and Owns reads them
+// as one. An answer about a written name is also kept as what that name means
+// (Spelling), so a typo in the files is corrected once and stays corrected.
 //
 // The network is touched by Login and Sync and nothing else; both run only when
 // the photographer presses the button for them. Opening a photograph reads the
@@ -56,6 +57,9 @@ type Account struct {
 func (a *Account) keyPath() string     { return filepath.Join(a.Dir, "iso3200.key") }
 func (a *Account) cachePath() string   { return filepath.Join(a.Dir, "collection.json") }
 func (a *Account) answersPath() string { return filepath.Join(a.Dir, "lenses.json") }
+func (a *Account) spellingsPath() string {
+	return filepath.Join(a.Dir, "spellings.json")
+}
 
 // Cache is the collection as last fetched.
 type Cache struct {
@@ -76,6 +80,17 @@ type answers struct {
 	Owned []string `json:"owned"` // catalogue slugs
 }
 
+// spellings is spellings.json: what the photographer told the window a lens
+// name written in their files means, by catalogue.SpellingKey.
+type spellings struct {
+	Note  string            `json:"note"`
+	Means map[string]string `json:"means"` // spelling key -> slug; "" keeps the name as written
+}
+
+const spellingsNote = "What lens names written in your photographs mean, from the times ContextEXIF asked: the name " +
+	"(as the catalogue compares names) and the camera's mount, then the lens's iso3200.net catalogue slug, or \"\" " +
+	"for \"keep it as written\". Delete a line, or this file, to be asked again."
+
 const answersNote = "Lenses you told ContextEXIF you own, by iso3200.net catalogue slug, from the times it asked " +
 	"which lens a photograph was taken with. They settle the same question next time. Delete this file to forget them."
 
@@ -88,6 +103,7 @@ type State struct {
 	Had       int // of those, counted as owned
 	Fetched   time.Time
 	Answers   int    // lenses remembered from the window's questions
+	Spellings int    // written names the photographer said the meaning of
 	TokensURL string // where keys are made
 	Problem   string // a copy on disk that can't be read
 }
@@ -104,7 +120,42 @@ func (a *Account) State() State {
 	if ans, err := a.loadAnswers(); err == nil {
 		s.Answers = len(ans.Owned)
 	}
+	if sp, err := a.loadSpellings(); err == nil {
+		s.Spellings = len(sp.Means)
+	}
 	return s
+}
+
+// Spelling says what the photographer told the window a written lens name
+// means, by spelling key: a slug, or "" for "keep it as written"; ok is false
+// when they have not said. Read once, like Owns.
+func (a *Account) Spelling() func(key string) (slug string, ok bool) {
+	sp, err := a.loadSpellings()
+	if err != nil {
+		sp = &spellings{}
+	}
+	return func(key string) (string, bool) {
+		slug, ok := sp.Means[key]
+		return slug, ok
+	}
+}
+
+// RememberSpelling records what a written name means: slug, or "" to keep it as
+// written. A later answer for the same key replaces an earlier one.
+func (a *Account) RememberSpelling(key, slug string) error {
+	if key == "" {
+		return nil
+	}
+	sp, err := a.loadSpellings()
+	if err != nil {
+		return err
+	}
+	if sp.Means == nil {
+		sp.Means = map[string]string{}
+	}
+	sp.Means[key] = slug
+	sp.Note = spellingsNote
+	return writeJSON(a.spellingsPath(), sp)
 }
 
 // LoggedIn reports whether a key is saved.
@@ -200,7 +251,8 @@ func (a *Account) Sync(ctx context.Context) (*Cache, error) {
 	return c, a.save(c)
 }
 
-// Logout deletes the key and the copy of the collection; the answers stay,
+// Logout deletes the key and the copy of the collection; the answers and the
+// spellings stay,
 // since they are the photographer's own and not the server's. removed is false
 // when there was neither. The key itself works on the server until it is
 // revoked there.
@@ -245,6 +297,14 @@ func (a *Account) fetch(ctx context.Context, srv, key string) (*Cache, error) {
 func (a *Account) save(c *Cache) error {
 	c.Note = cacheNote
 	return writeJSON(a.cachePath(), c)
+}
+
+func (a *Account) loadSpellings() (*spellings, error) {
+	var sp spellings
+	if _, err := readJSON(a.spellingsPath(), &sp); err != nil {
+		return nil, err
+	}
+	return &sp, nil
 }
 
 func (a *Account) loadAnswers() (*answers, error) {

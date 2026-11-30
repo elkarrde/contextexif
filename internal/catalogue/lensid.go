@@ -74,6 +74,49 @@ type Choice struct{ Name, Slug string }
 type Identified struct {
 	Name, Slug string
 	Choices    []Choice
+
+	// Key, on a question about a written name, is the spelling key an answer
+	// is remembered under (see SpellingKey), and says the window may offer
+	// "Keep as written": the name is the photographer's text, and leaving it
+	// alone is a real answer. Empty on a question about a lens ID, where there
+	// is no text to keep and the same number can be a different lens next time.
+	Key string
+}
+
+// Known is what this computer knows about the photographer: the lenses they
+// have had, and what they told the window a written name means. Either func
+// may be nil.
+type Known struct {
+	Owns func(slug string) bool
+	// Spelling says what a written name means, by spelling key: a lens's slug,
+	// or "" for "it means what it says". ok is false when nobody has said.
+	Spelling func(key string) (slug string, ok bool)
+}
+
+func (k Known) owns(slug string) bool { return k.Owns != nil && k.Owns(slug) }
+
+// SpellingKey is what an answer about a written lens name is remembered under:
+// the name as the catalogue compares names (names.Normalise — case, dashes and
+// dots folded, nothing fuzzy), and the camera's mounts, because "50mm F1.7" is
+// one lens on a Minolta and another on a Pentax. A camera the catalogue doesn't
+// know contributes no mount, so its answers hold for that text alone.
+func SpellingKey(raw, camera string) string {
+	ix, err := index()
+	if err != nil {
+		return names.Normalise(raw)
+	}
+	return spellingKey(ix, raw, cameraMounts(ix, camera))
+}
+
+func spellingKey(ix *names.Index, raw string, mounts []int) string {
+	var slugs []string
+	for _, id := range mounts {
+		if m, ok := ix.MountByID(id); ok {
+			slugs = append(slugs, m.Slug)
+		}
+	}
+	sort.Strings(slugs)
+	return names.Normalise(raw) + "@" + strings.Join(slugs, "+")
 }
 
 // Settled reports whether the catalogue named the lens.
@@ -143,30 +186,98 @@ func IdentifyByID(e LensEvidence, written string, owns func(slug string) bool) I
 // its mount first. A name that lands on one record, or on none, is not this
 // function's business: Canonicalise respells the first, and the second stays as
 // written.
-func IdentifyName(raw, camera string, owns func(slug string) bool) Identified {
+//
+// A typo — a name the catalogue does not know but can suggest close spellings
+// for ("Minolat AF 50mm F1.7") — is always asked about: the suggestions are
+// fuzzy, so not even owning one of them settles it. Only for a name a person
+// wrote (byPerson): a camera's own string is the maker's spelling, not a typo,
+// and respelling it is canonical_names' business. And only suggestions that
+// fit the camera's mount, when it has one: a GF2's "OLYMPUS M.45mm F1.8" was
+// otherwise offered an OM 50mm, alone.
+//
+// Before any of that, the photographer's own answer for this text on this
+// mount, if they gave one (known.Spelling): a lens, or "keep it as written".
+func IdentifyName(raw, camera string, byPerson bool, known Known) Identified {
 	ix, err := index()
 	if err != nil || raw == "" {
 		return Identified{}
 	}
 	var hint *names.Hint
+	var mounts []int
 	if res, err := ix.Resolve(names.Camera, camera, nil); err == nil {
 		hint = names.CameraHint(res.Match)
+		if res.Resolved() {
+			mounts = res.Match.MountIDs
+		}
+	}
+	key := spellingKey(ix, raw, mounts)
+	if known.Spelling != nil {
+		if slug, ok := known.Spelling(key); ok {
+			if slug == "" {
+				return Identified{} // kept as written, by the photographer's say-so
+			}
+			if r, ok := ix.Record(names.Lens, slug); ok {
+				return Identified{Name: display(r.Name), Slug: r.Slug}
+			}
+			// A slug the catalogue no longer has: ask again.
+		}
 	}
 	res, err := ix.Resolve(names.Lens, raw, hint)
 	if err != nil {
 		return Identified{}
 	}
+	var id Identified
 	switch {
 	case res.Status == names.StatusAmbiguous && len(res.Candidates) >= 2:
-		return settle(res.Candidates, owns, true)
+		id = settle(res.Candidates, known.owns, true)
 	case res.Status == names.StatusUnknown && res.Match == nil:
 		// A bare spec ("18-70", "50mm F1.7") names no record, but the camera's
 		// mount and the spec together may name a few. One such lens is still
 		// asked about rather than named: a third-party lens the catalogue lacks
 		// would look like the only match.
-		return settle(bySpec(raw, cameraMounts(ix, camera)), owns, false)
+		if bareSpec.MatchString(raw) {
+			id = settle(bySpec(raw, mounts), known.owns, false)
+		} else if byPerson {
+			id = offer(onMounts(res.Candidates, mounts), known.owns)
+		}
 	}
-	return Identified{}
+	if len(id.Choices) > 0 {
+		id.Key = key
+	}
+	return id
+}
+
+// onMounts keeps the records on one of mounts; all of them when mounts is empty
+// (a camera the catalogue doesn't know says nothing about what fits it).
+func onMounts(recs []*names.Record, mounts []int) []*names.Record {
+	if len(mounts) == 0 {
+		return recs
+	}
+	var out []*names.Record
+	for _, r := range recs {
+		for _, m := range mounts {
+			if r.MountID != nil && *r.MountID == m {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// offer asks between close spellings, never settling: the lenses owned first,
+// then in the catalogue's order of closeness.
+func offer(recs []*names.Record, owns func(string) bool) Identified {
+	recs = uniqueRecords(recs)
+	if len(recs) == 0 || len(recs) > maxChoices {
+		return Identified{}
+	}
+	sort.SliceStable(recs, func(i, j int) bool { return owns(recs[i].Slug) && !owns(recs[j].Slug) })
+	out := Identified{Choices: make([]Choice, len(recs))}
+	for i, r := range recs {
+		out.Choices[i] = Choice{Name: display(r.Name), Slug: r.Slug}
+	}
+	return out
 }
 
 // cameraMounts is the mounts of the body camera resolves to; nil when it
@@ -189,11 +300,11 @@ var (
 )
 
 // bySpec finds the lenses on mounts whose spec is the one raw spells out: the
-// focal length or range, and the widest apertures when raw gives them. Only a
-// bare spec is searched, and only a range or a length marked "mm" counts as one
-// — "50" alone could be anything.
+// focal length or range, and the widest apertures when raw gives them. raw is a
+// bare spec (IdentifyName checks), and only a range or a length marked "mm"
+// counts as one — "50" alone could be anything.
 func bySpec(raw string, mounts []int) []*names.Record {
-	if len(mounts) == 0 || !bareSpec.MatchString(raw) {
+	if len(mounts) == 0 {
 		return nil
 	}
 	fm := specFocal.FindStringSubmatch(raw)

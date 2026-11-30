@@ -285,6 +285,20 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
      and `CONTEXTEXIF_SERVER` points it elsewhere.
    - **The real server** has not answered this app yet: everything above was
      tested against stand-ins (`httptest`, and a Python one under Wine).
+3. **Typos back to the catalogue — a proposal for iso3200-geardb** (raised
+   2026-11-30). Since 0.10.0 a typo in a lens name is corrected once on this
+   computer: the window asks, and the answer is kept in `spellings.json` under
+   the name and the mount. The catalogue already has the place these belong —
+   `NameAlias`, whose docstring is about "absorbing spellings found in the wild"
+   one at a time, from real data — but its sources are `import`, `merge` and
+   `manual`, and `/my/api/` is read-only. What it would take, in that repo: a
+   write endpoint for *proposed* aliases (key, text, kind, the record chosen),
+   a new source such as `reported`, and a review step in the Admin before one
+   goes live, because an alias is global and one person's "Pentx" must not
+   rename a lens for everybody unchecked. Then this app sends its local
+   spellings, opt-in, over the key it already has — only the lens answers, never
+   "keep as written", which is about one person's files. Size: moderate, nearly
+   all of it on the geardb side, and the decision is the owner's there.
 
 ## Cross-repo — catalogue names (`canonical_names`)
 

@@ -168,3 +168,36 @@ func TestRemember(t *testing.T) {
 		t.Errorf("lenses.json is %v, want owner-only", info.Mode().Perm())
 	}
 }
+
+func TestSpellings(t *testing.T) {
+	a := &Account{Dir: t.TempDir()}
+	if _, ok := a.Spelling()("minolat af 50mm f17@minolta-sony-a"); ok {
+		t.Fatal("a fresh account knows a spelling")
+	}
+	for _, kv := range [][2]string{
+		{"minolat af 50mm f17@minolta-sony-a", "minolta-af-50mm-f14"},
+		{"minolat af 50mm f17@minolta-sony-a", "minolta-af-50mm-f17"}, // changed their mind
+		{"photoline af wide ii 24mm f28@pentax-k", ""},                // keep as written
+		{"", "ignored"},
+	} {
+		if err := a.RememberSpelling(kv[0], kv[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sp := a.Spelling()
+	if slug, ok := sp("minolat af 50mm f17@minolta-sony-a"); !ok || slug != "minolta-af-50mm-f17" {
+		t.Errorf("the later answer should win: %q, %v", slug, ok)
+	}
+	if slug, ok := sp("photoline af wide ii 24mm f28@pentax-k"); !ok || slug != "" {
+		t.Errorf("keep as written: %q, %v", slug, ok)
+	}
+	if st := a.State(); st.Spellings != 2 {
+		t.Errorf("state = %+v, want 2 spellings", st)
+	}
+	if _, err := a.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.Spelling()("photoline af wide ii 24mm f28@pentax-k"); !ok {
+		t.Error("logging out forgot what the photographer said their names mean")
+	}
+}

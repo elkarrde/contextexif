@@ -59,7 +59,7 @@ type Line struct {
 type Choice struct {
 	Label string // the radio button: the lens's name
 	Text  string // the whole row once this is picked ("🔭: Sony DT 18–70mm F3.5–5.6")
-	Key   string // handed to Request.Picked, so the caller can remember the answer
+	Key   string // handed to Request.Picked: opaque here, the caller's handle on what to remember
 }
 
 // Account backs the iso3200.net button and its dialog. Every func may block
@@ -98,10 +98,10 @@ type Request struct {
 	// quietly does nothing is worse than one that explains itself.
 	Settings func() error
 
-	// Picked, when non-nil, is told the Key of every choice the user clicks:
-	// the caller remembers it as a lens the photographer owns, so the next
-	// photograph asking the same question is settled without asking. An error
-	// is shown; the pick itself stands either way.
+	// Picked, when non-nil, is told the Key of every choice the user clicks, so
+	// the caller can remember the answer (the lens as owned, what a written
+	// name means) and the next photograph asking the same question is settled
+	// without asking. An error is shown; the pick itself stands either way.
 	Picked func(key string) error
 
 	// Account, when non-nil, backs an "iso3200.net…" button.

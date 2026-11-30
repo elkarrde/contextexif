@@ -1333,6 +1333,83 @@ else
 	bad "window never appeared for the remembered-answer check"
 	kill $QPID 2>/dev/null
 fi
+# A typo a person wrote (lens-typo.jpg: "smc Pentx-M 28mm F2.8" on a Pentax MV)
+# is asked about with the catalogue's suggestions and Keep as written last: six
+# radios, the camera row first and the lens row second, so radio j's centre is
+# at y = 74 + 22*j and Keep as written at 184. Either answer is kept in
+# spellings.json under the name and the camera's mount.
+T_SHOT="$WORK/typo-sample.jpg"
+cp -f "$REPO/testdata/lens-typo.jpg" "$T_SHOT"
+TYPO='🔭: smc Pentx-M 28mm F2.8'
+FIXED='🔭: smc Pentax-M 28mm F2.8'
+T_ASKS="$(host "$T_SHOT" 2>&1 >/dev/null | sed -n 's/^asks 🔭: //p')"
+case "$T_ASKS" in
+"smc Pentax-M 28mm F2.8 | "*" | Keep as written: smc Pentx-M 28mm F2.8")
+	ok "a typo is asked about: the right spelling first, Keep as written last" ;;
+*) bad "the typo question is: '$T_ASKS'" ;;
+esac
+rm -f "$CONFIG_DIR/spellings.json"
+
+typo_run() { # typo_run <log> -> sets T_ID, T_H; leaves the window up
+	fresh_start
+	(runexe "$WORK/$1" "$T_SHOT") &
+	T_PID=$!
+	T_ID=""
+	wait_window 20 || return 1
+	T_ID="$(win_id)"
+	eval "$(xdotool getwindowgeometry --shell "$T_ID")"
+	T_H="$HEIGHT"
+	wait_clip '📷' 10
+}
+typo_close() {
+	press_until Escape 6 || xdotool windowkill "$T_ID" 2>/dev/null
+	wait $T_PID 2>/dev/null
+}
+
+if typo_run typo1.log; then
+	ASK_H="$T_H"
+	xdotool windowactivate --sync "$T_ID"
+	xdotool mousemove --window "$T_ID" 60 74 click 1
+	if wait_file "$CONFIG_DIR/spellings.json" 10 && grep -q '"smc-pentax-m-28mm-f28"' "$CONFIG_DIR/spellings.json"; then
+		ok "picking a spelling is kept for that name (spellings.json)"
+	else
+		bad "the picked spelling was not kept"
+	fi
+	typo_close
+	if typo_run typo2.log; then
+		if wait_clip "$FIXED" 15 && [ "$T_H" -lt "$ASK_H" ]; then
+			ok "the same typo is corrected next time, without asking"
+		else
+			bad "the typo was not corrected on the next open (height $T_H, was $ASK_H)"
+		fi
+		typo_close
+	fi
+
+	# Keep as written is an answer too, and also kept.
+	rm -f "$CONFIG_DIR/spellings.json"
+	if typo_run typo3.log; then
+		xdotool windowactivate --sync "$T_ID"
+		xdotool mousemove --window "$T_ID" 60 184 click 1
+		if wait_file "$CONFIG_DIR/spellings.json" 10 && grep -q '"smcpentxm28mmf28@pentax-k": ""' "$CONFIG_DIR/spellings.json"; then
+			ok "Keep as written is kept for that name"
+		else
+			bad "Keep as written was not kept ($(tr -d '\n' <"$CONFIG_DIR/spellings.json" 2>/dev/null))"
+		fi
+		typo_close
+	fi
+	if typo_run typo4.log; then
+		if wait_clip "$TYPO" 15 && [ "$T_H" -lt "$ASK_H" ]; then
+			ok "a name kept as written is not asked about again"
+		else
+			bad "a kept name was asked about again (height $T_H, was $ASK_H)"
+		fi
+		typo_close
+	fi
+else
+	bad "window never appeared for the typo checks"
+	kill $T_PID 2>/dev/null
+fi
+
 kill "$STANDIN" 2>/dev/null
 unset CONTEXTEXIF_SERVER
 

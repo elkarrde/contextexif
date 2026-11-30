@@ -92,8 +92,9 @@ func describe(s account.State) string {
 		}
 		out += ". They settle the lens when a photograph leaves it open."
 	}
-	if s.Answers > 0 {
-		out += fmt.Sprintf("\n\nAnswers you gave the window: %d lens%s, kept on this computer.", s.Answers, plural(s.Answers, "es"))
+	if s.Answers > 0 || s.Spellings > 0 {
+		out += fmt.Sprintf("\n\nAnswers you gave the window, kept on this computer: %d lens%s you own, "+
+			"%d lens name%s from your files and what they mean.", s.Answers, plural(s.Answers, "es"), s.Spellings, plural(s.Spellings, "s"))
 	}
 	if s.Problem != "" {
 		out += "\n\n" + s.Problem

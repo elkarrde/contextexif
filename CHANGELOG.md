@@ -60,7 +60,22 @@ collection and the questions, since the three are one feature.
   asking.
 
   A lens a person wrote is never replaced by a number, though a vague one is
-  replaced by the one lens your collection confirms. A camera's own string is
+  replaced by the one lens your collection confirms.
+
+- **Typos in lens names are corrected once and stay corrected.** A name a
+  person wrote that the catalogue doesn't know but can suggest spellings for
+  (`smc Pentx-M 28mm F2.8`) is asked about: the suggestions that fit the
+  camera's mount, the closest first, and **Keep as written** last. Either answer
+  is kept in `spellings.json` under the name and the camera's mount (`50mm
+  F1.7` is a different lens on a Minolta and on a Pentax), so the same typo is
+  fixed without asking next time, and a correct name the catalogue simply lacks
+  is never asked about again. A question about a vague name offers Keep as
+  written too, and remembers its answer the same way, which also settles a
+  vague name when you own both lenses it could be. Suggestions are fuzzy, so
+  owning one only puts it first; and they are for names a person wrote — a
+  camera's own spelling (`LEICA DG SUMMILUX 25/F1.4`) is the maker's, not a
+  typo. Nothing in the image file changes: the correction is in what is shown
+  and copied. A camera's own string is
   replaced only when the two agree on focal length and aperture. The number is
   read only from a body the catalogue knows on that mount, so a Sony compact
   writing the same tag gets nothing; Pentax and Nikon numbers stay unread, as
@@ -74,7 +89,8 @@ collection and the questions, since the three are one feature.
   **This is the only time the app goes online** — opening a photograph reads the
   copy on disk, so a window never waits on a connection or fails without one.
   The key, the collection and your answers live beside `config.toml`, as
-  `iso3200.key`, `collection.json` and `lenses.json`, readable by you only.
+  `iso3200.key`, `collection.json`, `lenses.json` and `spellings.json`, readable
+  by you only; logging out removes the first two.
   Closing the dialog reads the photograph again, so a question your collection
   answers goes away. `/my/api/` is reachable from the home network only for
   now; `CONTEXTEXIF_SERVER` points the app at another server.
