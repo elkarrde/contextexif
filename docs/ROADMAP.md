@@ -315,8 +315,12 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
      writes `OLYMPUS DIGITAL 12-60mm Lens` (`lens-makernote-string.jpg`). The
      E-1's form needs no alias: it is a bare spec, which identification
      already matches on the camera's mount — though there it asks between
-     "Zuiko Digital 7–14mm F4 ED" and "Zuiko Digital SHG 7–14mm F4 ED", which
-     look like one lens catalogued twice (a same-mount duplicate to merge).
+     "Zuiko Digital 7–14mm F4 ED" and "Zuiko Digital SHG 7–14mm F4 ED".
+     **Those are one lens catalogued twice** (Neven, 2026-11-30: there was only
+     ever one 7-14mm, and it was always the SHG; the non-SHG ultra-wide is the
+     9-18mm F4-5.6, a different lens). To fix in geardb: merge the non-SHG
+     record into `olympus-zuiko-digital-shg-714mm-f4-ed`, leaving the dead name
+     as a `merge` alias. Once merged, the E-1's string settles without asking.
 
 ## Cross-repo — catalogue names (`canonical_names`)
 

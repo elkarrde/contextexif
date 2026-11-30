@@ -137,7 +137,9 @@ collection and the questions, since the three are one feature.
   📷 line read `OLYMPUS CO.,LTD E-1`: the corporate words were dropped only when
   spaces separated them. Commas now separate words too, so it reads `OLYMPUS
   E-1` — which also lets the catalogue recognise the body, and with it the
-  mount that a lens like `7.0-14.0mm f/4` is looked up on.
+  mount that a lens like `7.0-14.0mm f/4` is looked up on. And Samsung's
+  `SAMSUNG TECHWIN CO.,LTD` reads `SAMSUNG`: Techwin was the camera division,
+  a corporate name people don't know the cameras by.
 
 - **The docs no longer claim Explorer hands the app a whole selection.**
   `MultiSelectModel = Document` does not batch: tested on real Windows

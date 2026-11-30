@@ -381,7 +381,10 @@ func brandName(mk string) string {
 	var kept []string
 	for _, w := range strings.FieldsFunc(mk, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		switch strings.ToUpper(strings.Trim(w, ".,")) {
-		case "CORPORATION", "CORP", "CO", "COMPANY", "LTD", "INC", "GMBH", "IMAGING", "OPTICAL":
+		// TECHWIN: Samsung Techwin was Samsung's camera division, and its
+		// bodies write "SAMSUNG TECHWIN CO.,LTD" — a corporate name nobody
+		// says, so the camera is a Samsung EX1, as people know it.
+		case "CORPORATION", "CORP", "CO", "COMPANY", "LTD", "INC", "GMBH", "IMAGING", "OPTICAL", "TECHWIN":
 			continue
 		}
 		kept = append(kept, w)
