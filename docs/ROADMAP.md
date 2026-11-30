@@ -300,6 +300,13 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
    "keep as written", which is about one person's files. Size: moderate, nearly
    all of it on the geardb side, and the decision is the owner's there.
 
+   One alias to add by hand meanwhile, found 2026-11-30: Olympus bodies write
+   the M.Zuiko 45mm F1.8 as `OLYMPUS M.45mm F1.8`, which resolves to nothing
+   (and draws only an OM-mount AF 50mm as a suggestion), though the catalogue
+   has the lens as "Olympus M.Zuiko Digital 45mm F1.8". Very likely the whole
+   `OLYMPUS M.<focal>mm F<n>` family wants the same treatment; it is how those
+   bodies name every M.Zuiko prime. A `manual` or `import` alias in geardb.
+
 ## Cross-repo — catalogue names (`canonical_names`)
 
 The name half of that database arrived with `internal/catalogue`. It ships off,

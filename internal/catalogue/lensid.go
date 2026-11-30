@@ -192,8 +192,10 @@ func IdentifyByID(e LensEvidence, written string, owns func(slug string) bool) I
 // fuzzy, so not even owning one of them settles it. Only for a name a person
 // wrote (byPerson): a camera's own string is the maker's spelling, not a typo,
 // and respelling it is canonical_names' business. And only suggestions that
-// fit the camera's mount, when it has one: a GF2's "OLYMPUS M.45mm F1.8" was
-// otherwise offered an OM 50mm, alone.
+// fit the camera's mount, when it has one: a GF2 with the M.Zuiko 45mm F1.8 —
+// a native pairing, both Micro Four Thirds — writes "OLYMPUS M.45mm F1.8", and
+// the one suggestion the catalogue had for that string was an OM-mount Olympus
+// AF 50mm F1.8, offered alone.
 //
 // Before any of that, the photographer's own answer for this text on this
 // mount, if they gave one (known.Spelling): a lens, or "keep it as written".

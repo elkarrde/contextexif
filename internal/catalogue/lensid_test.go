@@ -298,9 +298,10 @@ func TestIdentifyNameSpelling(t *testing.T) {
 }
 
 // Suggestions are for a name a person wrote, and only those that fit the
-// camera's mount — both learned from the library: a GF2 writes "OLYMPUS M.45mm
-// F1.8", which the catalogue spells differently, and the one suggestion it had
-// was an OM-mount 50mm.
+// camera's mount — both learned from the library: a GF2 with the M.Zuiko 45mm
+// F1.8 (both Micro Four Thirds, a pairing that works) writes "OLYMPUS M.45mm
+// F1.8". The catalogue has the lens, as "Olympus M.Zuiko Digital 45mm F1.8",
+// but not that spelling, and its one suggestion was an OM-mount AF 50mm F1.8.
 func TestIdentifyNameTypoGuards(t *testing.T) {
 	const a55 = "SONY SLT-A55V"
 	if got := IdentifyName("Minolat AF 50mm F1.7", a55, false, Known{}); got.Settled() || got.Choices != nil {
