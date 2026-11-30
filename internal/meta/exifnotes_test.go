@@ -125,6 +125,9 @@ func TestCombineMakeModel(t *testing.T) {
 		{"NIKON CORPORATION", "NIKON D800", "NIKON D800"},
 		{"MINOLTA", "XD-7", "MINOLTA XD-7"},
 		{"OLYMPUS IMAGING CORP.", "C-5000Z", "OLYMPUS C-5000Z"},
+		// Corporate words glued together by a comma, as the E-1 writes them.
+		{"OLYMPUS OPTICAL CO.,LTD", "E-1", "OLYMPUS E-1"},
+		{"Minolta Co., Ltd.", "DiMAGE 7", "Minolta DiMAGE 7"},
 		// Two-word makers: the whole brand is kept, not just its first word.
 		{"KONICA MINOLTA", "DYNAX 7D", "KONICA MINOLTA DYNAX 7D"},
 		{"Zenza Bronica", "GS-1", "Zenza Bronica GS-1"},

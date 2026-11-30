@@ -300,12 +300,23 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
    "keep as written", which is about one person's files. Size: moderate, nearly
    all of it on the geardb side, and the decision is the owner's there.
 
-   One alias to add by hand meanwhile, found 2026-11-30: Olympus bodies write
-   the M.Zuiko 45mm F1.8 as `OLYMPUS M.45mm F1.8`, which resolves to nothing
-   (and draws only an OM-mount AF 50mm as a suggestion), though the catalogue
-   has the lens as "Olympus M.Zuiko Digital 45mm F1.8". Very likely the whole
-   `OLYMPUS M.<focal>mm F<n>` family wants the same treatment; it is how those
-   bodies name every M.Zuiko prime. A `manual` or `import` alias in geardb.
+   Aliases to add meanwhile, found 2026-11-30, for geardb:
+   - **M.Zuiko primes.** A Micro Four Thirds body writes the M.Zuiko 45mm F1.8
+     as `OLYMPUS M.45mm F1.8`, which resolves to nothing (and draws only an
+     OM-mount AF 50mm as a suggestion), though the catalogue has the lens as
+     "Olympus M.Zuiko Digital 45mm F1.8". The string comes from the *lens*, not
+     the body — Neven: Panasonic bodies report it the same way — so one
+     `import` alias per lens covers every body. Likely the whole `OLYMPUS
+     M.<focal>mm F<n>` family.
+   - **Four Thirds lenses are less tidy.** Neven recalls the E-1 labelling a
+     Zuiko Digital as a bare spec, `7.0-14.0mm f/4`, where later bodies name
+     it — so either the bodies map lens IDs to names internally, or the E-1
+     doesn't read everything the lens reports. A Panasonic L1 in the fixtures
+     writes `OLYMPUS DIGITAL 12-60mm Lens` (`lens-makernote-string.jpg`). The
+     E-1's form needs no alias: it is a bare spec, which identification
+     already matches on the camera's mount — though there it asks between
+     "Zuiko Digital 7–14mm F4 ED" and "Zuiko Digital SHG 7–14mm F4 ED", which
+     look like one lens catalogued twice (a same-mount duplicate to merge).
 
 ## Cross-repo — catalogue names (`canonical_names`)
 

@@ -132,6 +132,13 @@ collection and the questions, since the three are one feature.
 
 ### Fixed
 
+- **A Make that glues its company words together is cleaned up.** An Olympus
+  Optical-era body such as the E-1 writes `OLYMPUS OPTICAL CO.,LTD`, and the
+  📷 line read `OLYMPUS CO.,LTD E-1`: the corporate words were dropped only when
+  spaces separated them. Commas now separate words too, so it reads `OLYMPUS
+  E-1` — which also lets the catalogue recognise the body, and with it the
+  mount that a lens like `7.0-14.0mm f/4` is looked up on.
+
 - **The docs no longer claim Explorer hands the app a whole selection.**
   `MultiSelectModel = Document` does not batch: tested on real Windows
   (2026-09-24), selecting 2–15 JPEGs launches one process per file, each with

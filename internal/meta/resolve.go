@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"codeberg.org/elkarrde/contextexif"
 	"codeberg.org/elkarrde/contextexif/internal/catalogue"
@@ -371,9 +372,14 @@ func combineMakeModel(mk, model string) string {
 // Konica Minolta Dynax 7D, and "Zenza Bronica" + "GS-1" a Zenza Bronica GS-1 —
 // taking the first word alone produced "KONICA DYNAX 7D" and "Zenza GS-1",
 // naming a maker that never made the camera.
+//
+// Words are split on commas as well as spaces, because some makers glue the
+// corporate words together: an Olympus Optical-era body (the E-1) writes
+// "OLYMPUS OPTICAL CO.,LTD", whose "CO.,LTD" is one space-separated word and
+// otherwise survived into the 📷 line as "OLYMPUS CO.,LTD E-1".
 func brandName(mk string) string {
 	var kept []string
-	for _, w := range strings.Fields(mk) {
+	for _, w := range strings.FieldsFunc(mk, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		switch strings.ToUpper(strings.Trim(w, ".,")) {
 		case "CORPORATION", "CORP", "CO", "COMPANY", "LTD", "INC", "GMBH", "IMAGING", "OPTICAL":
 			continue
