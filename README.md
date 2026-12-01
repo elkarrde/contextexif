@@ -47,7 +47,7 @@ The block is meant to be pasted straight into a caption, post, or notes field.
 
 ## Install
 
-Download `contextexif-0.10.0-windows-amd64.zip`, unzip it, and double-click
+Download `contextexif-0.11.0-windows-amd64.zip`, unzip it, and double-click
 **install.bat**.
 
 That copies the app into your own user folder, adds the **Copy image metadata**
@@ -88,7 +88,7 @@ contextexif.exe -help        print usage
 
 Flags are accepted in every style (`-install`, `--install`, `/install`).
 
-A prebuilt, dependency-free binary ships at `dist/contextexif-0.10.0.exe`, and
+A prebuilt, dependency-free binary ships at `dist/contextexif-0.11.0.exe`, and
 `./package.sh` assembles the release zip from it.
 
 ## Metadata sources
@@ -126,15 +126,22 @@ name to keep. What you answer about a name is remembered for that name on that
 mount, so a typo is corrected once. A lens a person wrote is never replaced by a
 number, and nothing is ever written back to the file.
 
+A camera name a person wrote — on a scan, the body ExifNotes put in Make and
+Model — is checked against the cameras you own: when it names one you don't but
+a near neighbour of one you do (a frame tagged `Pentax MV` by someone who has
+only ever had an MV1), the window asks which it was, with **Keep as written**.
+It is never changed without asking, and a digital camera's own name is never
+questioned.
+
 With `canonical_names = true` (off by default), a camera, lens, film, filter,
 scanner or developer name that fits exactly one catalogue record is also
 respelled the catalogue's way.
 
 ### iso3200.net, and when the app goes online
 
-Your lens collection on iso3200.net settles most questions before the window has
-to ask. Press **iso3200.net…**, make a key on the key page it opens, and paste it
-in: the app checks it, then keeps the key and a copy of your lenses beside
+Your lens and camera collection on iso3200.net settles most questions before the
+window has to ask. Press **iso3200.net…**, make a key on the key page it opens, and paste it
+in: the app checks it, then keeps the key and a copy of your lenses and cameras beside
 `config.toml` (`iso3200.key`, `collection.json`; your window answers are in
 `lenses.json` and `spellings.json`), readable by you only. **Log in and Sync now are the only times the
 app goes online** — opening a photograph reads the copy on disk, so a window

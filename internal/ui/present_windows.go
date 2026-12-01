@@ -78,7 +78,7 @@ var (
 	showUnsetPtr    = mustUTF16Ptr("Show unset")
 	hideUnsetPtr    = mustUTF16Ptr("Hide unset")
 	accountLabelPtr = mustUTF16Ptr("iso3200.net…")
-	radioTipPtr     = mustUTF16Ptr("The photograph fits more than one lens. Your pick is kept as a lens you own, so the next one asks less.")
+	radioTipPtr     = mustUTF16Ptr("Pick the one this photograph was taken with. Your pick is kept as yours, so the next one asks less.")
 	hintTextPtr     = mustUTF16Ptr(hintText)
 	verbOpenPtr     = mustUTF16Ptr("open")
 	notepadPtr      = mustUTF16Ptr("notepad.exe")
@@ -100,7 +100,7 @@ type row struct {
 	// buffer has to outlive the TTM_ADDTOOL call, and the row is what does.
 	tip *uint16
 
-	// choices are the lenses this row could be, one radio button each under
+	// choices are the lenses or bodies this row could be, one radio button each under
 	// it (radios[j] is choices[j]). A row with choices is always shown.
 	choices []Choice
 	radios  []windows.HWND
@@ -533,7 +533,7 @@ func createRow(hwnd windows.HWND, i int, line Line) row {
 		r.placeholder = line.Text
 	}
 
-	// The question, if there is one: a radio button per lens, none selected.
+	// The question, if there is one: a radio button per choice, none selected.
 	// Plain BS_RADIOBUTTON rather than the auto kind, so onPick alone decides
 	// what is selected and no group boundary has to be right for it.
 	for j, c := range line.Choices {
@@ -635,9 +635,9 @@ func onRowToggled(i int) {
 	}
 }
 
-// onPick answers a row's question: select the radio, put the chosen lens's row
+// onPick answers a row's question: select the radio, put the chosen choice's row
 // text in the edit, include the row, and tell the caller, who remembers the
-// lens as one the photographer owns. A pick is a decision about the clipboard
+// lens or body as one the photographer owns. A pick is a decision about the clipboard
 // as much as a tick is, so it re-copies on the same terms as onRowToggled.
 // The radios stay, so a wrong click is one more click to undo.
 func onPick(i, j int) {
@@ -654,7 +654,7 @@ func onPick(i, j int) {
 	}
 	c := r.choices[j]
 	setText(r.edit, c.Text)
-	r.unset = false // it holds a lens now, not just its label
+	r.unset = false // it holds an answer now, not just its label
 	procSendMessageW.Call(uintptr(r.check), bmSetCheck, bstChecked, 0)
 	procInvalidateRect.Call(uintptr(r.edit), 0, 1)
 	if req.Picked != nil {

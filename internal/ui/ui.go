@@ -47,7 +47,7 @@ type Line struct {
 	// box, gives even less away. Empty means no tooltip for this row.
 	Tooltip string
 
-	// Choices, when there are any, are the lenses this line could be: the
+	// Choices, when there are any, are the lenses or bodies this line could be: the
 	// photograph narrowed it to these and could not choose. Each becomes a
 	// radio button under the row, none selected — the row keeps the file's own
 	// text, or nothing, until one is clicked. A row with choices is shown even
@@ -57,7 +57,7 @@ type Line struct {
 
 // Choice is one answer to a row's question.
 type Choice struct {
-	Label string // the radio button: the lens's name
+	Label string // the radio button: the lens's or body's name
 	Text  string // the whole row once this is picked ("🔭: Sony DT 18–70mm F3.5–5.6")
 	Key   string // handed to Request.Picked: opaque here, the caller's handle on what to remember
 }

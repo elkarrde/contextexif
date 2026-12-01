@@ -283,6 +283,13 @@ func TestFixtures(t *testing.T) {
 			want: []string{"🔭: smc Pentx-M 28mm F2.8"},
 		},
 		{
+			// A camera a person wrote, a near neighbour of the body the frame
+			// came from: with no collection, nothing to compare, so it stands.
+			// TestIdentifyCamera covers the question.
+			file: "camera-neighbour.jpg",
+			want: []string{"📷: Pentax MV1"},
+		},
+		{
 			file: "lens-id-human.jpg",
 			want: []string{"🔭: Minolta 70-210 F4 \"Beercan\""}, // from the Comments block
 		},
@@ -607,6 +614,115 @@ func TestIdentifyGear(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestIdentifyCamera is the camera check end to end: whose name it is (a
+// person's, or a film frame's hand-set Make and Model, but never a digital
+// camera's own), what the collection makes of it, and an answer kept — and the
+// lens then read on the body the answer names.
+func TestIdentifyCamera(t *testing.T) {
+	owning := func(bodies map[string]string) func(string, string) bool {
+		return func(slug, medium string) bool {
+			m, ok := bodies[slug]
+			return ok && (medium == "" || m == "" || m == medium)
+		}
+	}
+	tests := []struct {
+		name, file string
+		owned      map[string]string
+		camera     string // the Camera field afterwards
+		ask        string // the slugs offered, space-separated
+	}{
+		{name: "a person's camera, a neighbour owned: asked", file: "camera-neighbour.jpg",
+			owned: map[string]string{"pentax-mv": "film"}, camera: "Pentax MV1", ask: "pentax-mv"},
+		{name: "a person's camera, owned: nothing to say", file: "camera-neighbour.jpg",
+			owned: map[string]string{"pentax-mv1": "film", "pentax-mv": "film"}, camera: "Pentax MV1"},
+		{name: "no collection: nothing", file: "camera-neighbour.jpg", camera: "Pentax MV1"},
+		{name: "a scan's Make and Model are a person's", file: "scan-xmp-full.jpg",
+			owned: map[string]string{"pentax-mv1": "film"}, camera: "Pentax MV", ask: "pentax-mv1"},
+		{name: "a scan counts film bodies only", file: "scan-xmp-full.jpg",
+			owned: map[string]string{"pentax-mv1": "digital"}, camera: "Pentax MV"},
+		{name: "a digital camera's own Make and Model are never asked about", file: "digital-exif-filter.jpg",
+			owned: map[string]string{"pentax-k-5-ii": ""}, camera: "PENTAX K-5"}, // no medium: counts for any frame
+	}
+	cfg := testConfig(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", tt.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var known catalogue.Known
+			if tt.owned != nil {
+				known.OwnsCamera = owning(tt.owned)
+			}
+			res, err := meta.Analyse(data, cfg, known)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := res.Fields["Camera"]; got != tt.camera {
+				t.Errorf("Camera = %q, want %q", got, tt.camera)
+			}
+			var asked []string
+			for _, c := range res.Questions["Camera"].Choices {
+				asked = append(asked, c.Slug)
+			}
+			if strings.Join(asked, " ") != tt.ask {
+				t.Errorf("asks %q, want %q", asked, tt.ask)
+			}
+			if tt.ask != "" && res.Questions["Camera"].Key != catalogue.CameraSpellingKey(tt.camera) {
+				t.Errorf("key %q", res.Questions["Camera"].Key)
+			}
+		})
+	}
+
+	// Answered: the body named, and the lens then read on its mounts; or kept.
+	data, err := os.ReadFile(filepath.Join("testdata", "camera-neighbour.jpg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for answer, want := range map[string]string{"pentax-mv": "Pentax MV", "": "Pentax MV1"} {
+		known := catalogue.Known{
+			OwnsCamera: owning(map[string]string{"pentax-mv": "film"}),
+			Spelling: func(k string) (string, bool) {
+				return answer, k == catalogue.CameraSpellingKey("Pentax MV1")
+			},
+		}
+		res, err := meta.Analyse(data, cfg, known)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Fields["Camera"] != want || res.Questions != nil {
+			t.Errorf("answered %q: camera %q, questions %v; want %q and none", answer, res.Fields["Camera"], res.Questions, want)
+		}
+	}
+
+	// The lens is read on the body the answer names, not the one written: a
+	// bare "28mm F2.8" is too many lenses on the MV1's K mount to ask about,
+	// and two on an A-mount body. (An answer can name any body: one given
+	// for this text before the collection changed, say.)
+	k := catalogue.Known{Spelling: func(key string) (string, bool) {
+		return "minolta-dynax-7000i", key == catalogue.CameraSpellingKey("Pentax MV1")
+	}}
+	res, err := meta.Analyse(data, cfg, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lenses []string
+	for _, c := range res.Questions["Lens"].Choices {
+		lenses = append(lenses, c.Slug)
+	}
+	if res.Fields["Camera"] != "Minolta Dynax 7000i" || strings.Join(lenses, " ") != "minolta-af-28mm-f28 sony-28mm-f28" {
+		t.Errorf("camera %q, lens asks %v: want the A-mount 28mm F2.8s", res.Fields["Camera"], lenses)
+	}
+
+	// identify_gear off: the camera is not checked either.
+	off := false
+	cfgOff := testConfig(t)
+	cfgOff.General.IdentifyGear = &off
+	if res, _ := meta.Analyse(data, cfgOff, catalogue.Known{OwnsCamera: owning(map[string]string{"pentax-mv": "film"})}); res.Questions != nil {
+		t.Errorf("identify_gear off still asks: %v", res.Questions)
 	}
 }
 

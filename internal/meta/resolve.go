@@ -60,7 +60,7 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 
 // Result is a photograph read in full: the field map Resolve returns, and the
 // questions the window should ask — a field the catalogue could narrow to a few
-// lenses but not to one, keyed by field name ("Lens"). A field with a question
+// lenses or bodies but not to one, keyed by field name ("Lens", "Camera"). A field with a question
 // keeps the file's own value until the photographer picks.
 type Result struct {
 	Fields    map[string]string
@@ -78,7 +78,9 @@ type Question struct {
 // Analyse is Resolve, plus what identify_gear makes of a lens the file leaves
 // open: settled by the photograph's own evidence, by what known says about the
 // photographer (the lenses they own, what they said a written name means), or
-// else asked. See identifyLens.
+// else asked (see identifyLens) — and of a camera a person wrote that names a
+// body they don't own but a near neighbour of one they do, which is only ever
+// asked (catalogue.IdentifyCamera).
 func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Result, error) {
 	fields := map[string]string{}
 	result := &Result{Fields: fields}
@@ -108,6 +110,13 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 	// Lens, if anything, is the camera's own string — kept aside for the lens
 	// ID below, which may replace it but never a lens a person wrote.
 	humanLens := fields["Lens"] != ""
+	// The camera, likewise, is a person's when a tagging tool wrote it into
+	// the XMP or the Comments block — or when the photograph is a film frame,
+	// since the Make and Model on a scan were set by hand (ExifNotes writes
+	// the body there and nowhere else). A digital camera's own Make and Model
+	// are the maker's spelling and are never questioned.
+	film := filmFrame(fields)
+	humanCamera := fields["Camera"] != "" || film
 	if cfg.General.EnableExifFallback && d != nil {
 		resolveExifFallback(fields, d, payload)
 	}
@@ -133,11 +142,26 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 				e = &ev
 			}
 		}
-		switch id := identifyLens(e, cameraLens, rawLens, humanLens, rawCamera, known); {
+		// The camera first: an answer given before names the body, and the
+		// lens is then read on that body's mounts.
+		camera := rawCamera
+		if humanCamera && rawCamera != "" {
+			medium := ""
+			if film {
+				medium = "film"
+			}
+			switch id := catalogue.IdentifyCamera(rawCamera, medium, known); {
+			case id.Settled():
+				fields["Camera"], camera = id.Name, id.Name
+			case len(id.Choices) > 0:
+				result.ask("Camera", id)
+			}
+		}
+		switch id := identifyLens(e, cameraLens, rawLens, humanLens, camera, known); {
 		case id.Settled():
 			fields["Lens"] = id.Name
 		case len(id.Choices) > 0:
-			result.Questions = map[string]Question{"Lens": {Choices: id.Choices, Key: id.Key}}
+			result.ask("Lens", id)
 		}
 	}
 
@@ -148,6 +172,31 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 	resolveAttribution(fields, d, payload, cfg.Attribution)
 
 	return result, nil
+}
+
+// ask records a question about field.
+func (r *Result) ask(field string, id catalogue.Identified) {
+	if r.Questions == nil {
+		r.Questions = map[string]Question{}
+	}
+	r.Questions[field] = Question{Choices: id.Choices, Key: id.Key}
+}
+
+// filmFields are the fields only a film frame has: no digital camera writes a
+// film stock, a developer or a scanner. Not the scanner *software*: a raw
+// developer lands there too (testdata/digital-exif-filter.jpg, a K-5 frame,
+// names Ansel), and a digital frame is not a film one for having been edited.
+var filmFields = []string{"Film", "Developer", "Developed by", "Scanner"}
+
+// filmFrame reports whether fields, as the XMP and the Comments block left
+// them, describe a film frame.
+func filmFrame(fields map[string]string) bool {
+	for _, f := range filmFields {
+		if fields[f] != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // identifyLens asks the catalogue about the lens, in order of how much the

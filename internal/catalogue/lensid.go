@@ -83,11 +83,14 @@ type Identified struct {
 	Key string
 }
 
-// Known is what this computer knows about the photographer: the lenses they
-// have had, and what they told the window a written name means. Either func
-// may be nil.
+// Known is what this computer knows about the photographer: the lenses and the
+// cameras they have had, and what they told the window a written name means.
+// Any func may be nil.
 type Known struct {
 	Owns func(slug string) bool
+	// OwnsCamera is Owns for bodies, by camera slug, counting only bodies of
+	// medium ("film", "digital") or of no recorded medium; "" counts all.
+	OwnsCamera func(slug, medium string) bool
 	// Spelling says what a written name means, by spelling key: a lens's slug,
 	// or "" for "it means what it says". ok is false when nobody has said.
 	Spelling func(key string) (slug string, ok bool)
@@ -351,21 +354,41 @@ func bySpec(raw string, mounts []int) []*names.Record {
 	return out
 }
 
-// lensRecords is every lens record in the embedded index. geardb-names resolves
-// names but has no way to list records, and a spec search needs the list, so
-// this reads the lens kind out of the same copy — format version 1 only, the one
-// geardb-names reads. Parsed on first use, like the index itself.
-var lensRecords = sync.OnceValues(func() ([]*names.Record, error) {
+// indexFile is the parts of the embedded index geardb-names resolves with but
+// does not list: every lens record (a spec search needs the list), every camera
+// record (so does the camera check) and the makers, with their parents. Read
+// out of the same copy — format version 1 only, the one geardb-names reads —
+// and parsed on first use, like the index itself.
+type indexFile struct {
+	lenses, cameras []*names.Record
+	makers          map[int]maker
+}
+
+// maker is one manufacturer: its name, and the maker it belongs to (Asahi
+// Pentax is Pentax's), 0 for none.
+type maker struct {
+	name   string
+	parent int
+}
+
+var catalogueFile = sync.OnceValues(func() (*indexFile, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(embedded))
 	if err != nil {
 		return nil, err
 	}
+	type kind struct {
+		Records []*names.Record `json:"records"`
+	}
 	var f struct {
-		Version int `json:"version"`
-		Kinds   struct {
-			Lens struct {
-				Records []*names.Record `json:"records"`
-			} `json:"lens"`
+		Version       int `json:"version"`
+		Manufacturers []struct {
+			ID     int    `json:"id"`
+			Name   string `json:"name"`
+			Parent *int   `json:"parent"`
+		} `json:"manufacturers"`
+		Kinds struct {
+			Lens   kind `json:"lens"`
+			Camera kind `json:"camera"`
 		} `json:"kinds"`
 	}
 	if err := json.NewDecoder(zr).Decode(&f); err != nil {
@@ -374,8 +397,25 @@ var lensRecords = sync.OnceValues(func() ([]*names.Record, error) {
 	if f.Version != 1 {
 		return nil, fmt.Errorf("catalogue: name index version %d, want 1", f.Version)
 	}
-	return f.Kinds.Lens.Records, nil
+	out := &indexFile{lenses: f.Kinds.Lens.Records, cameras: f.Kinds.Camera.Records, makers: map[int]maker{}}
+	for _, m := range f.Manufacturers {
+		mk := maker{name: m.Name}
+		if m.Parent != nil {
+			mk.parent = *m.Parent
+		}
+		out.makers[m.ID] = mk
+	}
+	return out, nil
 })
+
+// lensRecords is every lens record in the embedded index.
+func lensRecords() ([]*names.Record, error) {
+	f, err := catalogueFile()
+	if err != nil {
+		return nil, err
+	}
+	return f.lenses, nil
+}
 
 // settle decides what the window does with the lenses the evidence left, in the
 // order the photographer asked for (2026-11-30):

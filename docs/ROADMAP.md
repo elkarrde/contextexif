@@ -286,12 +286,11 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
    own, the way kmd-exif does it, since the settings editor is coming anyway
    (2026-11-30); a question is radio buttons, not a dropdown; an answer is
    remembered as a lens you own. What is left of it:
-   - **Cameras.** `/my/api/cameras/` was built for this app's Pentax MV / MV1
-     case: a file names a body the photographer never had, and a near neighbour
-     (same maker and mount, a letter or a digit apart) is in their gear.
-     `MY-API.md` says to *offer* the neighbour; the radio-button question is the
-     place to do it. Needs a neighbour search, not just ambiguity, and the
-     collection fetch to include cameras. Deferred by choice (2026-11-30).
+   - ~~**Cameras.**~~ **Done in 0.11.0** (2026-12-01, from iso3200-geardb's
+     handoff): `/my/api/cameras/` is fetched with the lenses, and a camera a
+     person wrote that names a body they don't own but a near neighbour of one
+     they do is asked about (`catalogue.IdentifyCamera`; `docs/DESIGN.md`
+     §"Cameras"). Only ever asked, never settled.
    - **Mount packs** (Neven, 2026-11-29): at download or install, pick the
      mounts you shoot and fetch only their slice of the catalogue, so the data
      on disk is what you could use and the app connects only when it has to —
@@ -301,8 +300,8 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
      Admin allow list (`iso3200-geardb/CLAUDE.md`, open items). A public route
      is a decision in that repo; until it exists the dialog works at home only,
      and `CONTEXTEXIF_SERVER` points it elsewhere.
-   - **The real server** has not answered this app yet: everything above was
-     tested against stand-ins (`httptest`, and a Python one under Wine).
+   - ~~**The real server**~~ answered 0.10.0 on the Windows box (2026-12-01).
+     The cameras route (0.11.0) is so far tested against the stand-ins only.
 3. **Typos back to the catalogue — a proposal for iso3200-geardb** (raised
    2026-11-30). Since 0.10.0 a typo in a lens name is corrected once on this
    computer: the window asks, and the answer is kept in `spellings.json` under
@@ -339,6 +338,18 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
      9-18mm F4-5.6, a different lens). To fix in geardb: merge the non-SHG
      record into `olympus-zuiko-digital-shg-714mm-f4-ed`, leaving the dead name
      as a `merge` alias. Once merged, the E-1's string settles without asking.
+
+   Camera names that find no body, found 2026-12-01 while building the camera
+   check, for geardb (Neven confirmed the XD):
+   - **`Minolta 7000`** resolves to nothing; the record is "Minolta 7000 AF"
+     (`minolta-7000-af`). "7000" is how the body is usually written.
+   - **`Minolta 7000i`** resolves to nothing; the record is "Minolta Dynax
+     7000i", the European name. The Maxxum (US) and α-7700i (Japan) names are
+     likely missing too, as aliases of the same record.
+   - **`Minolta XD`** resolves to nothing. XD (Japan), XD-7 (Europe) and XD-11
+     (US) are one body under three regional names, so these are aliases, not
+     three cameras: today `minolta-xd-7` and `minolta-xd-11` are separate
+     records, which want merging the way the Zuiko 7-14 does.
 
 ## Cross-repo — catalogue names (`canonical_names`)
 

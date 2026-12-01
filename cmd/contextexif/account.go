@@ -67,9 +67,11 @@ func accountUI(a *account.Account, reload func() []ui.Line) *ui.Account {
 
 // accountIntro is the dialog's text while logged out.
 const accountIntro = "When a photograph leaves its lens open — a number the camera wrote that fits several " +
-	"lenses, or a name like \"18-70\" — the lens you own settles it, and the window doesn't need to ask.\n\n" +
+	"lenses, or a name like \"18-70\" — the lens you own settles it, and the window doesn't need to ask. " +
+	"And when a scan names a camera you don't own but one close to it you do (an MV for an MV1), the window " +
+	"asks which it was.\n\n" +
 	"Make a key on iso3200.net's key page, copy it and paste it here. ContextEXIF keeps the key and a " +
-	"copy of your lenses on this computer, and goes online only when you log in or sync."
+	"copy of your lenses and cameras on this computer, and goes online only when you log in or sync."
 
 // describe is the dialog's text for a state.
 func describe(s account.State) string {
@@ -86,25 +88,23 @@ func describe(s account.State) string {
 		if s.Token != "" {
 			out += fmt.Sprintf(" (key %q)", s.Token)
 		}
-		out += fmt.Sprintf(".\n\n%d lenses in your collection, %d counted as yours (not wishlist or incoming)", s.Lenses, s.Had)
+		out += fmt.Sprintf(".\n\n%s and %s in your collection; %d and %d counted as yours (not wishlist or incoming)",
+			account.Count(s.Lenses, "lens", "lenses"), account.Count(s.Cameras, "camera", "cameras"), s.Had, s.CamerasHad)
 		if !s.Fetched.IsZero() {
 			out += ", last synced " + s.Fetched.Local().Format("2 Jan 2006, 15:04")
 		}
-		out += ". They settle the lens when a photograph leaves it open."
+		out += "."
+		if s.NoCameras {
+			out += " Your cameras haven't been fetched yet: press Sync now."
+		}
 	}
-	if s.Answers > 0 || s.Spellings > 0 {
-		out += fmt.Sprintf("\n\nAnswers you gave the window, kept on this computer: %d lens%s you own, "+
-			"%d lens name%s from your files and what they mean.", s.Answers, plural(s.Answers, "es"), s.Spellings, plural(s.Spellings, "s"))
+	if s.Answers > 0 || s.CameraAnswers > 0 || s.Spellings > 0 {
+		out += fmt.Sprintf("\n\nAnswers you gave the window, kept on this computer: %s and %s you own, %s "+
+			"from your files and what they mean.", account.Count(s.Answers, "lens", "lenses"),
+			account.Count(s.CameraAnswers, "camera", "cameras"), account.Count(s.Spellings, "name", "names"))
 	}
 	if s.Problem != "" {
 		out += "\n\n" + s.Problem
 	}
 	return out
-}
-
-func plural(n int, suffix string) string {
-	if n == 1 {
-		return ""
-	}
-	return suffix
 }

@@ -326,6 +326,20 @@ var fixtures = []struct {
 			"Keep as written beside it — and remembers the answer for the text",
 	},
 	{
+		src:         "Scan-241229-0039 (M28) es.jpg",
+		dst:         "camera-neighbour.jpg",
+		dropXMP:     true,
+		derived:     true,
+		setComments: "Camera: Pentax MV1\nLens: 28mm F2.8\n",
+		why: "a camera a person wrote (the Comments block), naming a body " +
+			"the photographer doesn't own but a near neighbour of one they " +
+			"do: this frame is from the Pentax MV, and the MV1 is the MV's " +
+			"successor. With the MV in the collection the window asks which " +
+			"it was; without a collection, nothing changes. The lens is a " +
+			"bare spec, which is a different set of lenses on every mount: " +
+			"what proves the lens is read on the body the camera answer names",
+	},
+	{
 		src:     "Scan-241229-0039 (M28) es.jpg",
 		dst:     "comments-sparse.jpg",
 		dropXMP: true,

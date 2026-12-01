@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 
 	"codeberg.org/elkarrde/contextexif"
@@ -39,7 +40,7 @@ import (
 // versioning convention in CHANGELOG.md: the minor for anything visible (a
 // window-layout or behaviour change, a change in how metadata is parsed), the
 // patch for a batch of fixes or small tweaks.
-const version = "0.10.0"
+const version = "0.11.0"
 
 func main() {
 	args := os.Args[1:]
@@ -121,7 +122,7 @@ func run(path string) error {
 	read := func() ([]ui.Line, error) {
 		var known catalogue.Known
 		if acct != nil {
-			known = catalogue.Known{Owns: acct.Owns(), Spelling: acct.Spelling()}
+			known = catalogue.Known{Owns: acct.Owns(), OwnsCamera: acct.OwnsCamera(), Spelling: acct.Spelling()}
 		}
 		res, err := meta.Analyse(data, cfg, known)
 		if err != nil {
@@ -199,10 +200,15 @@ func presentable(cfg contextexif.Config, res *meta.Result) ([]ui.Line, map[strin
 		})
 	}
 	picks := map[string]pick{}
-	for field, q := range res.Questions {
+	for _, field := range askedFields(res.Questions) {
+		q := res.Questions[field]
 		i := sectionShowing(cfg, lines, field)
-		if i < 0 {
-			continue // no section renders this field: nothing to ask about
+		if i < 0 || len(out[i].Choices) > 0 {
+			// No section renders this field, or its row already asks about
+			// another (a config showing camera and lens on one line): one
+			// question to a row, the camera's first, since the lens is read on
+			// the body's mounts.
+			continue
 		}
 		for j, c := range q.Choices {
 			alt := make(map[string]string, len(res.Fields))
@@ -214,7 +220,7 @@ func presentable(cfg contextexif.Config, res *meta.Result) ([]ui.Line, map[strin
 				if l.Key == lines[i].Key {
 					key := fmt.Sprintf("%s/%d", field, j)
 					out[i].Choices = append(out[i].Choices, ui.Choice{Label: c.Name, Text: l.Text, Key: key})
-					picks[key] = pick{slug: c.Slug, spelling: q.Key}
+					picks[key] = pick{slug: c.Slug, spelling: q.Key, camera: field == "Camera"}
 				}
 			}
 		}
@@ -229,15 +235,38 @@ func presentable(cfg contextexif.Config, res *meta.Result) ([]ui.Line, map[strin
 	return out, picks
 }
 
-// pick is what one choice in the window means to remember.
-type pick struct {
-	slug     string // the lens picked, remembered as one the photographer owns
-	spelling string // the written name's spelling key, if the question was about one
-	keep     bool   // "keep as written": the name means what it says
+// askedFields is the fields with a question, in the order they are put to a
+// row: Camera, then Lens, then any other by name.
+func askedFields(qs map[string]meta.Question) []string {
+	rank := map[string]int{"Camera": 0, "Lens": 1}
+	out := make([]string, 0, len(qs))
+	for f := range qs {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		ri, oki := rank[out[i]]
+		rj, okj := rank[out[j]]
+		if oki != okj {
+			return oki
+		}
+		if oki {
+			return ri < rj
+		}
+		return out[i] < out[j]
+	})
+	return out
 }
 
-// remember records a pick: the lens as owned, and what the written name means.
-// The zero pick — a key this reading doesn't have — remembers nothing.
+// pick is what one choice in the window means to remember.
+type pick struct {
+	slug     string // the lens or body picked, remembered as one the photographer owns
+	spelling string // the written name's spelling key, if the question was about one
+	keep     bool   // "keep as written": the name means what it says
+	camera   bool   // slug is a body, not a lens
+}
+
+// remember records a pick: the lens or body as owned, and what the written name
+// means. The zero pick — a key this reading doesn't have — remembers nothing.
 func (p pick) remember(a *account.Account) error {
 	if p.keep {
 		return a.RememberSpelling(p.spelling, "")
@@ -245,7 +274,11 @@ func (p pick) remember(a *account.Account) error {
 	if p.slug == "" {
 		return nil
 	}
-	if err := a.Remember(p.slug); err != nil {
+	own := a.Remember
+	if p.camera {
+		own = a.RememberCamera
+	}
+	if err := own(p.slug); err != nil {
 		return err
 	}
 	return a.RememberSpelling(p.spelling, p.slug)

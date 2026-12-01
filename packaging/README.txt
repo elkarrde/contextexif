@@ -74,9 +74,13 @@ and "Keep as written" when there is a written name to keep. Nothing from that
 line is copied until you pick. Your answer is remembered, so the next
 photograph with the same lens or the same name doesn't ask again.
 
-The "iso3200.net..." button connects your lens collection on iso3200.net:
-make a key on the key page it opens, paste it in, and press Log in. A lens
-you own then settles most of those questions before they are asked. That
+The "iso3200.net..." button connects your lens and camera collection on
+iso3200.net: make a key on the key page it opens, paste it in, and press
+Log in. A lens you own then settles most of those questions before they
+are asked. And when a scan names a camera you don't own but one close to
+it that you do (a Pentax MV for an MV1), the window asks which it was.
+If you logged in with version 0.10.0, press Sync now once to fetch your
+cameras. That
 button (Log in, Sync now) is the only thing that ever goes online; opening a
 photograph reads the copy kept on your computer.
 

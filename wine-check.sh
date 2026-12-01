@@ -1199,6 +1199,9 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send_response(401); self.send_header("WWW-Authenticate", "Bearer"); self.end_headers(); return
         if self.path.startswith("/my/api/me/"):
             body = {"username": "tester", "display_name": "Tester", "token": "wine-check"}
+        elif self.path.startswith("/my/api/cameras/"):
+            body = {"count": 1, "cameras": [{"id": 146, "camera": "pentax-mv", "name": "Pentax MV", "mounts": ["pentax-k"],
+                    "medium": "film", "type": "slr", "fixed_lens": False, "status": "available", "held": True}]}
         elif self.path.startswith("/my/api/lenses/"):
             body = {"count": 1, "lenses": [{"id": 1, "lens": "sony-dt-1855mm-f3556-sam-ii", "name": "Sony DT 18-55mm F3.5-5.6 SAM II",
                     "mount": "minolta-sony-a", "status": "available", "held": True}]}
@@ -1286,6 +1289,63 @@ if wait_window 20; then
 	fi
 else
 	bad "window never appeared for the question checks"
+	kill $QPID 2>/dev/null
+fi
+
+# Still logged in, with the stand-in's Pentax MV in the collection: a frame
+# whose Comments block says "Pentax MV1" names a body the photographer doesn't
+# own but a near neighbour of one they do, so the 📷 row asks — the MV, then
+# Keep as written. The camera row is row 0, so its radios sit at y = 8 + 28 +
+# j*22, centres 46 and 68. As above, the clipboard is read after the app exits.
+C_SHOT="$WORK/camera-sample.jpg"
+cp -f "$REPO/testdata/camera-neighbour.jpg" "$C_SHOT"
+if [ -s "$CONFIG_DIR/collection.json" ] && grep -q '"pentax-mv"' "$CONFIG_DIR/collection.json"; then
+	ok "logging in fetches the cameras too"
+else
+	bad "the collection has no cameras ($(tr -d '\n' <"$CONFIG_DIR/collection.json" 2>/dev/null | head -c 200))"
+fi
+fresh_start
+(runexe "$WORK/camera.log" "$C_SHOT") &
+QPID=$!
+if wait_window 20; then
+	ID="$(win_id)"
+	eval "$(xdotool getwindowgeometry --shell "$ID")"
+	C_ASK_H="$HEIGHT"
+	shoot camera-question
+	xdotool windowactivate --sync "$ID"
+	xdotool mousemove --window "$ID" 60 46 click 1
+	if wait_file "$CONFIG_DIR/spellings.json" 10 && grep -q '"camera:pentaxmv1": "pentax-mv"' "$CONFIG_DIR/spellings.json" &&
+		grep -q '"cameras"' "$CONFIG_DIR/lenses.json" 2>/dev/null; then
+		ok "picking a camera keeps it as yours, and what the written name means"
+	else
+		bad "the camera pick was not remembered ($(tr -d '\n' <"$CONFIG_DIR/spellings.json" 2>/dev/null))"
+	fi
+	sleep 1
+	press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
+	wait $QPID 2>/dev/null
+	if wait_clip '📷: Pentax MV' 15 && clip | grep -qxF '📷: Pentax MV'; then
+		ok "a near-neighbour camera is asked about, and the pick is copied"
+	else
+		bad "the camera pick did not reach the clipboard ($(clip | grep -F '📷' | head -1))"
+	fi
+	fresh_start
+	(runexe "$WORK/camera2.log" "$C_SHOT") &
+	QPID=$!
+	if wait_window 20; then
+		eval "$(xdotool getwindowgeometry --shell "$(win_id)")"
+		press_until Escape 6 || xdotool windowkill "$(win_id)" 2>/dev/null
+		wait $QPID 2>/dev/null
+		if wait_clip '📷: Pentax MV' 15 && clip | grep -qxF '📷: Pentax MV' && [ "$HEIGHT" -lt "$C_ASK_H" ]; then
+			ok "the camera answer settles the same frame next time, without asking"
+		else
+			bad "the camera answer did not settle the frame (height $HEIGHT, was $C_ASK_H)"
+		fi
+	else
+		bad "window never appeared for the remembered-camera check"
+		kill $QPID 2>/dev/null
+	fi
+else
+	bad "window never appeared for the camera check"
 	kill $QPID 2>/dev/null
 fi
 

@@ -14,6 +14,7 @@ import (
 	"codeberg.org/elkarrde/contextexif/internal/account"
 	"codeberg.org/elkarrde/contextexif/internal/catalogue"
 	"codeberg.org/elkarrde/contextexif/internal/meta"
+	"codeberg.org/elkarrde/contextexif/internal/ui"
 )
 
 // presentable puts a question on the row of the section that shows its field,
@@ -122,5 +123,59 @@ func TestPickRemember(t *testing.T) {
 	}
 	if st := a.State(); st.Answers != 2 || st.Spellings != 2 {
 		t.Errorf("state %+v: a lens-ID pick has no spelling to remember", st)
+	}
+}
+
+// A camera question goes on the 📷 row; picking the body remembers it as a
+// camera owned, not a lens, beside what the written name means.
+func TestPresentableCamera(t *testing.T) {
+	cfg, err := contextexif.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := &meta.Result{
+		Fields: map[string]string{"Camera": "Pentax MV1", "Lens": "smc Pentax-M 28mm F2.8"},
+		Questions: map[string]meta.Question{"Camera": {Key: "camera:pentaxmv1", Choices: []catalogue.Choice{
+			{Name: "Pentax MV", Slug: "pentax-mv"},
+		}}},
+	}
+	lines, picks := presentable(cfg, res)
+	var row *ui.Line
+	for i := range lines {
+		if len(lines[i].Choices) > 0 {
+			row = &lines[i]
+		}
+	}
+	if row == nil || !strings.HasPrefix(row.Text, "📷") || len(row.Choices) != 2 {
+		t.Fatalf("the camera question: %+v", row)
+	}
+	if row.Choices[0].Text != "📷: Pentax MV" || row.Choices[1].Label != "Keep as written: Pentax MV1" {
+		t.Errorf("choices %+v", row.Choices)
+	}
+	a := &account.Account{Dir: t.TempDir()}
+	if err := picks[row.Choices[0].Key].remember(a); err != nil {
+		t.Fatal(err)
+	}
+	if !a.OwnsCamera()("pentax-mv", "film") || a.Owns()("pentax-mv") {
+		t.Error("the picked body should be remembered as a camera, not a lens")
+	}
+	if s, ok := a.Spelling()("camera:pentaxmv1"); !ok || s != "pentax-mv" {
+		t.Errorf("what the written camera means: %q, %v", s, ok)
+	}
+
+	// A config showing camera and lens on one row: one question there, the
+	// camera's, however the map iterates.
+	cfg.Sections[0].Fields = []string{"Camera", "Lens"}
+	res.Questions["Lens"] = meta.Question{Key: "k@", Choices: []catalogue.Choice{{Name: "smc Pentax-M 28mm F3.5", Slug: "m28-35"}}}
+	for range 20 {
+		lines, _ := presentable(cfg, res)
+		for _, l := range lines {
+			if len(l.Choices) == 0 {
+				continue
+			}
+			if len(l.Choices) != 2 || l.Choices[0].Label != "Pentax MV" {
+				t.Fatalf("the shared row asks %+v, want the camera's question alone", l.Choices)
+			}
+		}
 	}
 }

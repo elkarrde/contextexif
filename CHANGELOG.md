@@ -24,6 +24,40 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-01
+
+Cameras join lenses. The case that asked for it: a frame tagged "Pentax MV" by
+someone who has only ever had an MV1.
+
+### Added
+
+- **A camera you don't own, next to one you do, is asked about.** When a camera
+  name a person wrote names a body missing from your collection but a near
+  neighbour of one in it — the same maker, a shared mount, model names equal or
+  a short suffix apart (MV and MV1, KX and K-x, FTb and FTbn), never a number
+  grown into another (EOS 3 and EOS 30) — the 📷 row offers the bodies you own
+  and **Keep as written**. Never settled without asking. The answer is kept for
+  that name (`spellings.json`, `camera:` keys) and the body as yours
+  (`lenses.json`, `cameras`), and the lens is then read on that body's mounts.
+
+  *Whose name it is* matters, as for lens typos: a digital camera's own Make and
+  Model are never questioned. A camera from the XMP or the Comments block is a
+  person's, and so is Make and Model on a **film frame** (a film, developer, lab
+  or scanner on record) — ExifNotes puts the body there and nowhere else. On a
+  film frame only film bodies count as owned, so a scan tagged "Pentax K-x" (a
+  digital body) asks about the film KX.
+
+- **Log in and Sync now fetch your cameras** from `/my/api/cameras/`, beside the
+  lenses (two requests a sync, plus the key check). The dialog counts both. A
+  collection fetched by 0.10.0 has no cameras, and the dialog says to Sync.
+
+### Changed
+
+- **geardb-names v0.5.0**, and the embedded catalogue refreshed to 2026-12-01:
+  the Pentax MV1 is its own record (it used to resolve to nothing), the Sigma
+  fp2 and lens IDs 24/26721 and 66 are new, and unreleased gear is gone.
+- The radio buttons' tooltip no longer says "lens".
+
 ## [0.10.0] — 2026-12-01
 
 The release where the iso3200.net catalogue starts *identifying* lenses rather
