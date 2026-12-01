@@ -184,6 +184,7 @@ const (
 	mbIconInfo     = 0x0040
 	mbYesNo        = 0x0004
 	mbDefButton1   = 0x0000
+	mbDefButton2   = 0x0100
 	idYes          = 6
 
 	// GetOpenFileName flags. FILEMUSTEXIST/PATHMUSTEXIST keep the dialog from

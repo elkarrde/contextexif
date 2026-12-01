@@ -92,6 +92,9 @@ func Confirm(msg string) bool {
 	return false
 }
 
+// ConfirmNo is Confirm with no as the default, which off Windows is every answer.
+func ConfirmNo(msg string) bool { return Confirm(msg) }
+
 // PickFile has no counterpart outside Windows: the file chooser is a Win32
 // dialog, and the development fallback is a command that already takes a path.
 func PickFile() (string, error) {

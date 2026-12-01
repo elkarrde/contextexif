@@ -109,6 +109,24 @@ against itself, and its `WM_DESTROY` clears its handle instead of quitting
 (`internal/ui/account_windows.go`). A settings window can copy the pattern. Size:
 moderate, now that round-tripping and the write path are both off the table.
 
+## v2 — auto-update, walleria's way
+
+**Raised 2026-12-01, while deciding what an uninstall does with the iso3200.net
+key.** Today an update is the user downloading the new zip and running its
+`install.bat`, which installs over the old copy (the old exe renamed aside to
+`.old`). `../walleria` already does the automatic version: `cmd/walleria/updates.go`
+checks a manifest, verifies its ed25519 signature, downloads and unpacks the zip
+into its data folder, and runs the new exe's `-install -quiet` over the top.
+Ported here, nothing about the account changes: an update never uninstalls, and
+the key, the collection and the answers sit in `%APPDATA%\contextexif`, outside
+the install folder, so they carry over untouched. That is what lets the
+uninstaller's key question (0.10.0, `forgetKey`) be only "is this for good?".
+
+What it would add: a manifest and a signing key on the release shelf, an
+`-install -quiet` that shows no closing box, and a check — a network call, so
+opt-in like Log in / Sync (`docs/DESIGN.md`, the network stance) and never on
+opening a photograph. Size: moderate; walleria's code is the template.
+
 ## Done — attribution: a year, and two switches
 
 ~~Read `DateTimeOriginal` for a year on the © line, plus `override_exif` and a

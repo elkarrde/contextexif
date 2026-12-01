@@ -195,7 +195,8 @@ Three Windows facts shape the code:
 
 - A running `.exe` cannot be overwritten or deleted, **but it can be renamed**. Upgrading in place renames the old copy aside first, so `-install` works while a window is open.
 - Which is why `-uninstall` cannot always finish. When the *installed* exe is the one uninstalling — what both the Settings button and the Start-menu shortcut do — the directory delete is handed to a detached `cmd.exe` (`setup.RemoveSelf`), called after the last dialog, since its wait races whatever is still on screen. The wait is `ping`, not `timeout`: `timeout` reads the console and a `-H=windowsgui` process has none.
-- The user's `config.toml` is deliberately **kept**. It is the one thing here they wrote themselves.
+- The user's `config.toml` is deliberately **kept**. It is the one thing here they wrote themselves. So are `lenses.json` and `spellings.json` (0.10.0), the answers they gave the window.
+- **The iso3200.net key is asked about** (0.10.0, `forgetKey`). It sits beside `config.toml` in `%APPDATA%\contextexif`, not in the install folder, so an update — the new exe's `-install` over the old copy, which is also how an auto-update would work (walleria's model) — never uninstalls and never touches it. Only a deliberate uninstall decides, and the only question is whether it is for good: *Will you be installing ContextEXIF again?* Yes keeps the key and the collection copy; No removes both, exactly as Log out does. **No is the default button** (`ui.ConfirmNo`), and `-uninstall-quiet`, which may show nothing, removes the key: a credential left behind by an uninstall nobody watched is the worse of the two mistakes. With no key saved nothing is asked. The question comes before the closing message, and both before `RemoveSelf`.
 
 ### The bare launch
 

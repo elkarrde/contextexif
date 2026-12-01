@@ -222,6 +222,14 @@ func Confirm(msg string) bool {
 	return messageBoxResult(msg, appName, mbIconQuestion|mbYesNo|mbDefButton1) == idYes
 }
 
+// ConfirmNo asks a yes/no question whose default button is No: Enter, or a box
+// that could not be shown, leaves the answer at no. It is for a question where
+// yes keeps something that would be better gone if nobody decided — the
+// uninstaller's "keep your iso3200.net key?".
+func ConfirmNo(msg string) bool {
+	return messageBoxResult(msg, appName, mbIconQuestion|mbYesNo|mbDefButton2) == idYes
+}
+
 // PickFile shows the standard Open dialog scoped to JPEGs and returns the chosen
 // path. An empty path with a nil error means the user cancelled, which is a
 // normal way to leave the dialog and not a failure to report.

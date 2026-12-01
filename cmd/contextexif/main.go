@@ -370,6 +370,11 @@ func doUninstall(quiet bool) int {
 		failures = append(failures, err.Error())
 	}
 
+	keyNote, err := forgetKey(theAccount(), quiet, ui.ConfirmNo)
+	if err != nil {
+		failures = append(failures, err.Error())
+	}
+
 	code := 0
 	switch {
 	case len(failures) > 0:
@@ -381,7 +386,7 @@ func doUninstall(quiet bool) int {
 		ui.Info(fmt.Sprintf(`%s has been removed.
 
 Your settings were left in place, in case you install it again:
-%s`, setup.AppName, settingsLocation()))
+%s%s`, setup.AppName, settingsLocation(), keyNote))
 	}
 
 	// After the last dialog, never before it.
@@ -390,6 +395,37 @@ Your settings were left in place, in case you install it again:
 		code = 1
 	}
 	return code
+}
+
+// keepKeyQuestion is what the uninstaller asks when an iso3200.net key is
+// saved. An update never comes here — it installs over the top — so the
+// question is only whether this uninstall is for good.
+const keepKeyQuestion = `Will you be installing ContextEXIF again?
+
+Yes keeps your iso3200.net key on this computer, so the next install is
+logged in straight away.
+
+No removes the key and the copy of your collection. (The key still works
+on iso3200.net until you revoke it there.)`
+
+// forgetKey decides what an uninstall does with the iso3200.net sign-in, which
+// lives beside config.toml and so outlives the install folder. With no key there
+// is nothing to ask. Otherwise ask decides — yes keeps it for a reinstall — and
+// a quiet uninstall, which may ask nothing, removes it: a credential left
+// behind by an uninstall nobody watched is the worse mistake. Removing is
+// Logout, so the photographer's own answers and spellings stay with the
+// settings either way. note is a paragraph for the closing message.
+func forgetKey(a *account.Account, quiet bool, ask func(string) bool) (note string, err error) {
+	if a == nil || !a.LoggedIn() {
+		return "", nil
+	}
+	if !quiet && ask(keepKeyQuestion) {
+		return "\n\nYour iso3200.net key was kept, so the next install is logged in.", nil
+	}
+	if _, err := a.Logout(); err != nil {
+		return "", fmt.Errorf("the iso3200.net key could not be removed: %w", err)
+	}
+	return "\n\nYour iso3200.net key and the copy of your collection were removed from this computer.", nil
 }
 
 // settingsLocation names the config file for the uninstall message, falling

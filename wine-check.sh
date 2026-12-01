@@ -1413,6 +1413,85 @@ fi
 kill "$STANDIN" 2>/dev/null
 unset CONTEXTEXIF_SERVER
 
+say "11. Uninstalling with a key saved"
+# The key lives beside config.toml, not in the install folder, so an update
+# (which installs over the top) never touches it; only an uninstall decides.
+# With a key saved, /uninstall asks whether ContextEXIF will be installed again:
+# Yes keeps the key, No — the default button, so Enter — removes it with the
+# collection. /uninstall-quiet cannot ask, and removes it. The answers the
+# photographer gave (lenses.json) stay every time, with the settings.
+save_key() {
+	printf '%s\n' "$KEY" >"$CONFIG_DIR/iso3200.key"
+	printf '{}\n' >"$CONFIG_DIR/collection.json"
+}
+key_state() { # "kept" or "removed", by the key and the collection together
+	if [ -s "$CONFIG_DIR/iso3200.key" ] && [ -s "$CONFIG_DIR/collection.json" ]; then
+		echo kept
+	elif [ ! -e "$CONFIG_DIR/iso3200.key" ] && [ ! -e "$CONFIG_DIR/collection.json" ]; then
+		echo removed
+	else
+		echo "half ($(ls "$CONFIG_DIR" | tr '\n' ' '))"
+	fi
+}
+
+save_key
+fresh_start
+(runexe "$WORK/uninstall-quiet.log" /uninstall-quiet) &
+UPID=$!
+if wait_window 6; then
+	bad "/uninstall-quiet showed a window"
+	press_until Return 6
+fi
+wait $UPID 2>/dev/null
+if [ "$(key_state)" = removed ]; then
+	ok "/uninstall-quiet removes the key and the collection, asking nothing"
+else
+	bad "/uninstall-quiet left the key: $(key_state)"
+fi
+
+save_key
+fresh_start
+(runexe "$WORK/uninstall-keep.log" /uninstall) &
+UPID=$!
+if wait_window 12; then
+	xdotool windowactivate --sync "$(win_id)" 2>/dev/null
+	sleep 0.5
+	xdotool key --clearmodifiers y
+	sleep 1
+	dismiss # the closing "has been removed" box
+	wait $UPID 2>/dev/null
+	if [ "$(key_state)" = kept ]; then
+		ok "answering Yes (installing again) keeps the key and the collection"
+	else
+		bad "answering Yes left the key: $(key_state)"
+	fi
+else
+	bad "/uninstall with a key saved asked nothing"
+	kill $UPID 2>/dev/null
+fi
+
+fresh_start
+(runexe "$WORK/uninstall-forget.log" /uninstall) &
+UPID=$!
+if wait_window 12; then
+	press_until Return 6 # the question, at its default: No
+	dismiss
+	wait $UPID 2>/dev/null
+	if [ "$(key_state)" = removed ]; then
+		ok "Enter at the question (No, its default) removes the key and the collection"
+	else
+		bad "Enter at the question left the key: $(key_state)"
+	fi
+else
+	bad "/uninstall with a key saved asked nothing"
+	kill $UPID 2>/dev/null
+fi
+if grep -q '"sony-dt-18-55mm-f35-56-sam"' "$CONFIG_DIR/lenses.json" 2>/dev/null && [ -s "$CONFIG" ]; then
+	ok "uninstalling keeps the settings and the answers given in the window"
+else
+	bad "an uninstall took the settings or lenses.json"
+fi
+
 say "Summary"
 printf '  %d passed, %d failed' "$PASS" "$FAIL"
 [ "$SKIP" -gt 0 ] && printf ', %d skipped' "$SKIP"

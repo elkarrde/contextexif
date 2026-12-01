@@ -106,6 +106,15 @@ collection and the questions, since the three are one feature.
   (`F4.5-5.6` can become `1:4.5-5.6`). A run with it on takes about 0.1 s longer.
 
 
+- **Uninstalling asks what to do with the iso3200.net key** — when one is
+  saved: *Will you be installing ContextEXIF again?* **Yes** keeps the key and
+  the copy of the collection, so the next install is logged in; **No**, the
+  default button, removes both, as Log out does. `-uninstall-quiet` asks
+  nothing and removes them. The settings and the answers given in the window
+  stay either way. An update needs none of this: installing over the old copy
+  is not an uninstall, and the key lives in `%APPDATA%\contextexif`, outside the
+  install folder.
+
 - **The embedded catalogue is refreshed** to the 2026-11-29 release, with
   `geardb-names` v0.4.0: the lens-ID rows, and the `/my/api/` client behind the
   iso3200.net dialog.

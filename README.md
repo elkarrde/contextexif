@@ -71,7 +71,11 @@ Any one of:
 - `uninstall.bat`, if you still have the unzipped folder
 
 Your `config.toml` is kept, in `%APPDATA%\contextexif`, in case you install
-again.
+again, and so are your answers to the lens questions. If you logged in to
+iso3200.net, the uninstaller asks whether you will be installing ContextEXIF
+again: **Yes** keeps the key, so the next install is logged in; **No** (the
+default) removes the key and the copy of your collection. An update never asks:
+installing a new version over the old one uninstalls nothing.
 
 ### From a command line
 

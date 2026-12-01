@@ -90,10 +90,14 @@ Any one of:
   - uninstall.bat, if you still have this folder
 
 Your settings file is kept, in %APPDATA%\contextexif, in case you install
-again, together with your answers to the lens questions and - if you logged
-in - your iso3200.net key and a copy of your lens collection. Log out first
-(the "iso3200.net..." button) to remove the key, or delete that folder by
-hand if you want all of it gone.
+again, together with your answers to the lens questions.
+
+If you logged in to iso3200.net, the uninstaller asks whether you will be
+installing ContextEXIF again. Yes keeps your key, so the next install is
+logged in straight away; No (the default) removes the key and the copy of
+your lens collection. Installing a new version over the old one is not an
+uninstall, and keeps everything without asking. Delete that folder by hand
+if you want all of it gone.
 
 
 About
