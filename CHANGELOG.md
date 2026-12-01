@@ -24,7 +24,7 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
-## [0.10.0] — 2026-11-30
+## [0.10.0] — 2026-12-01
 
 The release where the iso3200.net catalogue starts *identifying* lenses rather
 than only spelling them, and the first time the app may go online — opt-in, to
