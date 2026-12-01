@@ -5,7 +5,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Package myapi reads a photographer's own gear from iso3200.net with the key
-// they made at /my/tokens/: who they are, and the lenses they have had.
+// they made at /my/tokens/: who they are, and the lenses and cameras they have
+// had.
 //
 // Unlike package names, this one goes on the network, and only when called. The
 // format is MY-API.md in the iso3200-geardb repo. Read-only: nothing here can
@@ -14,6 +15,7 @@
 //	c := myapi.New(key)
 //	me, err := c.Me(ctx)
 //	lenses, err := c.Lenses(ctx, "minolta-sony-a")
+//	cameras, err := c.Cameras(ctx, "")
 //
 // A key is a password: keep it in a file only its owner can read (SaveKey).
 package myapi
@@ -90,6 +92,24 @@ type Lens struct {
 // photograph may be older than the sale.
 func (l Lens) Had() bool { return l.Status != "wishlist" && l.Status != "incoming" }
 
+// Camera is one body the photographer has had.
+type Camera struct {
+	ID        int      `json:"id"`         // this body; two bodies of one model share Camera
+	Camera    string   `json:"camera"`     // the catalogue slug: match on this
+	Name      string   `json:"name"`       // for showing, not matching
+	Mounts    []string `json:"mounts"`     // mount slugs, the primary first; empty for fixed-lens or unknown
+	Medium    string   `json:"medium"`     // "film" or "digital"
+	Type      string   `json:"type"`       // the catalogue's camera type ("slr", ...): a hint
+	FixedLens bool     `json:"fixed_lens"` // the lens is built in
+	Status    string   `json:"status"`     // MY-API.md lists the values
+	Held      bool     `json:"held"`       // in the photographer's hands now
+	Acquired  string   `json:"acquired"`   // ISO date, often empty
+	Sold      string   `json:"sold"`       // ISO date, often empty
+}
+
+// Had reports whether the photographer has had this body, as Lens.Had.
+func (c Camera) Had() bool { return c.Status != "wishlist" && c.Status != "incoming" }
+
 // ValidKey reports whether s looks like a key (it may still be refused).
 func ValidKey(s string) bool {
 	return strings.HasPrefix(s, KeyPrefix) && len(s) > len(KeyPrefix)+20 && !strings.ContainsAny(s, " \t\r\n")
@@ -119,6 +139,23 @@ func (c *Client) Lenses(ctx context.Context, mount string) ([]Lens, error) {
 		return nil, err
 	}
 	return body.Lenses, nil
+}
+
+// Cameras lists the photographer's cameras, every status; mount keeps the bodies
+// that take that mount, by slug ("" for all).
+func (c *Client) Cameras(ctx context.Context, mount string) ([]Camera, error) {
+	q := url.Values{}
+	if mount != "" {
+		q.Set("mount", mount)
+	}
+	var body struct {
+		Count   int      `json:"count"`
+		Cameras []Camera `json:"cameras"`
+	}
+	if err := c.get(ctx, "/my/api/cameras/", q, &body); err != nil {
+		return nil, err
+	}
+	return body.Cameras, nil
 }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, into any) error {

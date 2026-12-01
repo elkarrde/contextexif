@@ -70,13 +70,15 @@ A catch-all number ("Tamron Lens (255)") has records but no default.
 ## A photographer's own gear: `myapi`
 
 Package `github.com/elkarrde/geardb-names/myapi` reads a photographer's gear from iso3200.net
-with the key they made at `/my/tokens/`: who they are, and the lenses they have had. Unlike
+with the key they made at `/my/tokens/`: who they are, and the lenses and cameras they have
+had. Unlike
 `names` it goes on the network, and only when called. Read-only.
 
 ```go
 c := &myapi.Client{Key: key, UserAgent: "kmd-exif/0.10.0"}
 me, err := c.Me(ctx)                              // whose key it is
 lenses, err := c.Lenses(ctx, "minolta-sony-a")    // every status; match on Lens (the slug)
+cameras, err := c.Cameras(ctx, "")                // every status; match on Camera (the slug)
 ```
 
 `ErrUnauthorized` means the key was refused: ask for a new one. `SaveKey` / `LoadKey` keep the
