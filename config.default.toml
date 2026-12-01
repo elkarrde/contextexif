@@ -6,13 +6,13 @@
 # default otherwise. No rebuild needed to change emoji, field order, or joiners.
 #
 # Source data: the "Comments block" (Exif.Photo.UserComment, mirrored to
-# Exif.Image.XPComment) as specified in the roll CLI vault's
+# Exif.Image.XPComment) as specified in the Roll Data Manager vault's
 # "Metadata Standard.md". Key vocabulary: Camera, Lens, Film, Process, Frame,
 # Exposure, Aperture, EI, Push/Pull, Developed by, Developer, Temperature,
 # Time, Scanner, Roll, Filter, Orientation, Notes.
 #
 # Keys used here that are NOT yet in that vault doc (flag for adding there,
-# so a future roll CLI writer stays in sync with this reader):
+# so a future Roll Data Manager stays in sync with this reader):
 #   - Scanner software
 #   - Location
 #   - Filter (Metadata Standard has "Filter" per-frame already, but as a
@@ -77,17 +77,16 @@ location_from_gps = "coords"
 # one you'd want in a caption ("F4.5-5.6" can become "1:4.5-5.6").
 canonical_names = false
 
-# Identify a lens the photograph leaves open, through the iso3200.net catalogue
-# (built into this file). A Minolta or Sony A-mount body writes its lens as a
-# number: "Minolta AF 50mm F1.7" where a Sony SLT wrote only "50mm F1.7", or a
-# lens line where there was none. And a name can fit several lenses ("18-70" on
-# an A55 is a Minolta or a Sony), or have a typo in it ("smc Pentx-M"). What the
-# photograph's own focal length and aperture cannot settle is settled by the
-# lenses you own — your iso3200.net collection, once you log in with the
-# window's iso3200.net button, and the answers you give in the window — and what
-# those cannot settle, the window asks, with one button per lens and "Keep as
-# written" for a name. Answers are remembered (lenses.json, spellings.json, beside
-# this file). Nothing goes online except when you log in or sync.
+# Read gear through the iso3200.net catalogue (built into this file). A Minolta
+# or Sony A-mount body writes its lens as a number; when the frame's own focal
+# length and aperture leave one lens for it, the lens line names it ("Minolta AF
+# 50mm F1.7" where a Sony SLT wrote only "50mm F1.7"). When they leave several,
+# the line stays as the camera wrote it: ContextEXIF shows what a photograph
+# says and never guesses. And once you log in with the window's iso3200.net
+# button, a camera or lens you wrote that isn't in your collection gets a note
+# under its line ("This camera isn't in your iso3200.net collection (closest
+# there: Pentax MV)"), which is never copied. Correcting the file is Roll Data Manager's job. Nothing
+# goes online except when you log in or sync.
 identify_gear = true
 
 [[section]]
@@ -146,7 +145,7 @@ order    = 5
 # "Filter" holds one or more filter names/types, joined with " + " when
 # stacked (e.g. "IR820nm + ND8"). Emoji is a placeholder per-shoot default —
 # auto-detecting color from filter type (ND→⚫, CPL→⚪, colored→🔴/🟡/🟢/🔵,
-# per the existing ExifNotes filter emoji vocabulary in the roll CLI vault)
+# per the existing ExifNotes filter emoji vocabulary in the Roll Data Manager vault)
 # is a v2 idea, noted but not built for v1. Section omitted if no filter used.
 
 [[section]]

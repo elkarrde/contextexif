@@ -18,7 +18,7 @@ import (
 
 // forgetKey asks only when there is a key, keeps it on yes, and otherwise — No,
 // or a quiet uninstall that cannot ask — removes the key and the collection
-// while the photographer's own answers stay.
+// while 0.10.0's answer files, the photographer's own, stay.
 func TestForgetKey(t *testing.T) {
 	signedIn := func(t *testing.T) *account.Account {
 		a := &account.Account{Dir: t.TempDir()}
@@ -28,7 +28,7 @@ func TestForgetKey(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(a.Dir, "collection.json"), []byte("{}\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.Remember("minolta-af-50mm-f17"); err != nil {
+		if err := os.WriteFile(filepath.Join(a.Dir, "lenses.json"), []byte("{}\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return a
@@ -67,8 +67,8 @@ func TestForgetKey(t *testing.T) {
 			if (err == nil) != c.wantKept {
 				t.Errorf("collection kept = %v, want %v", err == nil, c.wantKept)
 			}
-			if !a.Owns()("minolta-af-50mm-f17") {
-				t.Error("the uninstall forgot the answers the photographer gave")
+			if _, err := os.Stat(filepath.Join(a.Dir, "lenses.json")); err != nil {
+				t.Errorf("the uninstall removed 0.10.0's answers: %v", err)
 			}
 			if word := map[bool]string{true: "kept", false: "removed"}[c.wantKept]; !strings.Contains(note, word) {
 				t.Errorf("note %q does not say the key was %s", note, word)

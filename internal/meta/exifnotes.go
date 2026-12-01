@@ -10,16 +10,16 @@ import "strings"
 
 // ExifNotes (the Android film-logging app) writes a "Photo information:" block
 // to UserComment/XPComment using its own field labels, which differ from the
-// roll-CLI Metadata Standard this tool renders against — and it appends a
-// trailing period to every value. Since roll CLI (the standard-writer) does not
+// Metadata Standard this tool renders against — and it appends a
+// trailing period to every value. Since Roll Data Manager (the standard-writer) does not
 // exist yet, ExifNotes is how the existing library is actually tagged, so the
 // reader normalises its vocabulary onto the canonical keys.
 //
-// Precedence: exact roll-CLI-standard keys win. normalizeComments passes those
+// Precedence: exact Metadata Standard keys win. normalizeComments passes those
 // through unchanged and only uses the ExifNotes mapping to fill canonical fields
-// left empty, so a future roll-CLI-tagged JPEG is unaffected.
+// left empty, so a future JPEG tagged by Roll Data Manager is unaffected.
 
-// canonicalFields are the roll-CLI Metadata Standard keys the renderer consumes.
+// canonicalFields are the Metadata Standard keys the renderer consumes.
 // A value under any of these passes through normalizeComments verbatim.
 // A key absent from this list is dropped even if a [[section]] asks for it —
 // which is what kept "Push/Pull" off the block until 0.5.0 gave it a line.
@@ -50,7 +50,7 @@ var exifNotesAlias = map[string]string{
 }
 
 // normalizeComments maps a raw parsed Comments block onto canonical field names,
-// cleaning ExifNotes' trailing-period artifacts. Roll-CLI-standard keys take
+// cleaning ExifNotes' trailing-period artifacts. Metadata Standard keys take
 // precedence; ExifNotes aliases and composed fields only fill the gaps.
 func normalizeComments(raw map[string]string) map[string]string {
 	// Clean every value once (trailing period, surrounding space).
@@ -61,7 +61,7 @@ func normalizeComments(raw map[string]string) map[string]string {
 
 	out := map[string]string{}
 
-	// 1. Pass through canonical roll-CLI keys verbatim.
+	// 1. Pass through canonical Metadata Standard keys verbatim.
 	for _, k := range canonicalFields {
 		if v := c[k]; v != "" {
 			out[k] = v
@@ -118,7 +118,7 @@ func composeFilm(c map[string]string) string {
 
 // composeDeveloper appends ExifNotes' "Developer dilution" to the developer name
 // ("Adonal" + "1+50" -> "Adonal 1+50"), without duplicating a dilution the
-// developer value already carries. Works for roll-CLI too (no dilution key ->
+// developer value already carries. Works for the Metadata Standard too (no dilution key ->
 // developer unchanged).
 func composeDeveloper(c map[string]string) string {
 	dev := c["Developer"]
@@ -133,7 +133,7 @@ func composeDeveloper(c map[string]string) string {
 
 // composeScanner joins ExifNotes' "Scanner manufacturer" and "Scanner model"
 // ("Plustek" + "OpticFilm 8100"), de-duplicating when the model already names
-// the maker. A plain roll-CLI "Scanner" value wins.
+// the maker. A plain Metadata Standard "Scanner" value wins.
 func composeScanner(c map[string]string) string {
 	if s := c["Scanner"]; s != "" {
 		return s

@@ -41,18 +41,13 @@ func Present(req Request) error {
 	if len(unset) > 0 {
 		fmt.Fprintf(os.Stderr, "unset: %s\n", strings.Join(unset, " "))
 	}
-	// The window's questions, on stderr for the same reason: the block on
-	// stdout is what a Windows window copies before anyone picks.
+	// The window's notes, on stderr for the same reason: they are shown,
+	// never copied.
 	for _, l := range req.Lines {
-		if len(l.Choices) == 0 {
-			continue
-		}
-		var labels []string
-		for _, c := range l.Choices {
-			labels = append(labels, c.Label)
-		}
 		label := strings.TrimSpace(strings.SplitN(l.Text, ":", 2)[0])
-		fmt.Fprintf(os.Stderr, "asks %s: %s\n", label, strings.Join(labels, " | "))
+		for _, n := range l.Notes {
+			fmt.Fprintf(os.Stderr, "note %s: %s\n", label, n.Text)
+		}
 	}
 	return nil
 }

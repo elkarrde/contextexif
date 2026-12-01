@@ -16,9 +16,9 @@ import (
 	"codeberg.org/elkarrde/contextexif/internal/ui"
 )
 
-// theAccount is the iso3200.net sign-in and the remembered answers, in the same
-// folder as config.toml; nil when there is no config folder to keep them in, in
-// which case the window has no iso3200.net button and remembers nothing.
+// theAccount is the iso3200.net sign-in and the copy of the collection, in the
+// same folder as config.toml; nil when there is no config folder to keep them
+// in, in which case the window has no iso3200.net button and notices nothing.
 func theAccount() *account.Account {
 	p, err := contextexif.OverridePath()
 	if err != nil {
@@ -66,10 +66,9 @@ func accountUI(a *account.Account, reload func() []ui.Line) *ui.Account {
 }
 
 // accountIntro is the dialog's text while logged out.
-const accountIntro = "When a photograph leaves its lens open — a number the camera wrote that fits several " +
-	"lenses, or a name like \"18-70\" — the lens you own settles it, and the window doesn't need to ask. " +
-	"And when a scan names a camera you don't own but one close to it you do (an MV for an MV1), the window " +
-	"asks which it was.\n\n" +
+const accountIntro = "Log in, and the window tells you when a photograph names a camera or lens you have " +
+	"never had: a scan tagged \"Pentax MV1\" when yours is an MV, say. It only tells you. Correcting the " +
+	"file is Roll Data Manager's job.\n\n" +
 	"Make a key on iso3200.net's key page, copy it and paste it here. ContextEXIF keeps the key and a " +
 	"copy of your lenses and cameras on this computer, and goes online only when you log in or sync."
 
@@ -97,11 +96,6 @@ func describe(s account.State) string {
 		if s.NoCameras {
 			out += " Your cameras haven't been fetched yet: press Sync now."
 		}
-	}
-	if s.Answers > 0 || s.CameraAnswers > 0 || s.Spellings > 0 {
-		out += fmt.Sprintf("\n\nAnswers you gave the window, kept on this computer: %s and %s you own, %s "+
-			"from your files and what they mean.", account.Count(s.Answers, "lens", "lenses"),
-			account.Count(s.CameraAnswers, "camera", "cameras"), account.Count(s.Spellings, "name", "names"))
 	}
 	if s.Problem != "" {
 		out += "\n\n" + s.Problem

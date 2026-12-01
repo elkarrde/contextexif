@@ -20,7 +20,7 @@ import (
 // The iso3200.net dialog, from the bottom bar's "iso3200.net…" button. Modal:
 // the main window is disabled while it is open. Logged out, it asks for a key:
 //
-//	When a photograph leaves its lens open … the lens you own settles it …
+//	Log in, and the window tells you when a photograph names a camera or lens …
 //	Key: [•••••••••••••••••••••••••]  [Open the key page]
 //	<status>
 //	                                  [Log in]  [Close]
@@ -28,8 +28,8 @@ import (
 // Logged in, it says whose collection it has and offers Sync now / Log out.
 // Login and Sync go online, so they run off this thread: the dialog disables
 // its buttons and waits for wmAccount. Whatever the dialog changed, the window
-// reads the photograph again on close (Account.Reload), so a lens the new
-// collection settles stops being asked about.
+// reads the photograph again on close (Account.Reload), so the notes under the
+// rows say what the new collection says.
 //
 // Ported from kmd-exif's internal/winui, where it was built and verified first.
 

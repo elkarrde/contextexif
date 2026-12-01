@@ -26,37 +26,56 @@ after that version, so `README.md` names it too.
 
 ## [0.11.0] — 2026-12-01
 
-Cameras join lenses. The case that asked for it: a frame tagged "Pentax MV" by
-someone who has only ever had an MV1.
+ContextEXIF reads; it does not decide. 0.10.0 let the window settle what a
+photograph left open — by the lenses you own, or by asking — and remember every
+answer. That is assigning metadata, and it moves to the tools that write it:
+**Roll Data Manager** (the Metadata Standard's writer, until now "roll CLI")
+first. What stays is what the app was for: show what is inside, edit before
+copying. The collection now only tells you when a photograph disagrees with it.
 
 ### Added
 
-- **A camera you don't own, next to one you do, is asked about.** When a camera
-  name a person wrote names a body missing from your collection but a near
-  neighbour of one in it — the same maker, a shared mount, model names equal or
-  a short suffix apart (MV and MV1, KX and K-x, FTb and FTbn), never a number
-  grown into another (EOS 3 and EOS 30) — the 📷 row offers the bodies you own
-  and **Keep as written**. Never settled without asking. The answer is kept for
-  that name (`spellings.json`, `camera:` keys) and the body as yours
-  (`lenses.json`, `cameras`), and the lens is then read on that body's mounts.
+- **A note when a photograph names gear you don't have.** Once logged in, a
+  camera or lens name a person wrote that isn't in your iso3200.net collection
+  gets one line under its row: `⚠ This camera isn't in your iso3200.net
+  collection (closest there: Pentax MV). Roll Data Manager can correct the
+  file.` The case that asked for it: a frame tagged "Pentax MV" by someone who
+  has only ever had an MV1. The note is never copied and changes nothing; its
+  tooltip says where to correct the file, or to add the gear on iso3200.net if
+  the collection is what's wrong. "Closest there" names up to three owned
+  near neighbours — the same maker, a shared mount, model names equal or a
+  short suffix apart (MV and MV1, KX and K-x, FTb and FTbn), never a number
+  grown into another (EOS 3 and EOS 30).
 
-  *Whose name it is* matters, as for lens typos: a digital camera's own Make and
-  Model are never questioned. A camera from the XMP or the Comments block is a
-  person's, and so is Make and Model on a **film frame** (a film, developer, lab
-  or scanner on record) — ExifNotes puts the body there and nowhere else. On a
-  film frame only film bodies count as owned, so a scan tagged "Pentax K-x" (a
-  digital body) asks about the film KX.
+  *Whose name it is* matters: a digital camera's own Make and Model, and the
+  lens it reported, are never checked. A camera or lens from the XMP or the
+  Comments block is a person's, and so is Make and Model on a **film frame** (a
+  film, developer, lab or scanner on record) — ExifNotes puts the body there
+  and nowhere else. On a film frame only film bodies count, so a scan tagged
+  "Pentax K-x" (a digital body) gets a note naming the film KX.
 
 - **Log in and Sync now fetch your cameras** from `/my/api/cameras/`, beside the
   lenses (two requests a sync, plus the key check). The dialog counts both. A
   collection fetched by 0.10.0 has no cameras, and the dialog says to Sync.
+
+### Removed
+
+- **The window's questions.** No radio buttons under the 🔭 row, no typo
+  suggestions, no **Keep as written**, and nothing settled by the lenses you
+  own. A lens ID the photograph's own evidence leaves to one lens is still
+  named; one it leaves to several is left unread (no lens line), where 0.10.0
+  asked or picked the one you own. A vague name (`18-70`) and a typo are shown
+  as written.
+- **Remembered answers.** `lenses.json` and `spellings.json` are no longer read
+  or written. They are left where they are, with your settings: they are yours,
+  and Roll Data Manager could start from them.
 
 ### Changed
 
 - **geardb-names v0.5.0**, and the embedded catalogue refreshed to 2026-12-01:
   the Pentax MV1 is its own record (it used to resolve to nothing), the Sigma
   fp2 and lens IDs 24/26721 and 66 are new, and unreleased gear is gone.
-- The radio buttons' tooltip no longer says "lens".
+- "roll CLI" is now **Roll Data Manager** throughout the docs and comments.
 
 ## [0.10.0] — 2026-12-01
 

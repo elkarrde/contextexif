@@ -1156,38 +1156,48 @@ fi
 "$WINESERVER" -k 2>/dev/null
 [ "$KEEP" -eq 0 ] && rm -f "$WORK/sample2.jpg"
 
-say "10. Lens questions and the iso3200.net dialog"
+say "10. Collection notes and the iso3200.net dialog"
 
-# lens-id-generations.jpg is a Dynax 7D frame whose lens ID (55) is the Sony DT
-# 18-55mm SAM or SAM II, which nothing in the file can tell apart — so the
-# window asks, with one radio button per lens under the 🔭 row. The rows are the
-# camera (row 0), then the lens row asking (row 1, at y=36), so its radios sit
-# at y = 8 + 2*28 + j*22, centres 74 and 96, x from editX+4 = 36.
+# Since 0.11.0 ContextEXIF only reads: nothing in the window asks which lens or
+# body a photograph means, and nothing is remembered. What a collection adds is
+# a note under a row — a camera or lens a person wrote that the collection
+# doesn't have — which is shown and never copied.
 #
-# The order of the checks matters: the collection settles the question first
-# (so nothing has been answered yet), then the key and the collection are
-# removed and the question is answered by hand, then the photograph is opened
-# once more to see the answer remembered.
+# camera-neighbour.jpg's Comments block says "Pentax MV1"; the stand-in's
+# collection holds the Pentax MV, its near neighbour. Logged out, the window
+# has no note; logged in (through the dialog, which reads the photograph again
+# on close), a note sits under the camera row and grows the window by one note
+# (noteH + noteGap = 22px). The camera line and the clipboard stay as written.
+#
+# lens-id-generations.jpg is a Dynax 7D frame whose lens ID (55) is the Sony DT
+# 18-55mm SAM or SAM II, which nothing in the file can tell apart. The
+# collection holds the SAM II, and that must not decide it: no 🔭 line.
 #
 # The collection comes from a stand-in for /my/api/ on 127.0.0.1, which is what
 # CONTEXTEXIF_SERVER is for: the real one is reachable from the home network
 # only, and a test must not depend on it anyway.
 fresh_start
-Q_SHOT="$WORK/question-sample.jpg"
-cp -f "$REPO/testdata/lens-id-generations.jpg" "$Q_SHOT"
+C_SHOT="$WORK/camera-sample.jpg"
+cp -f "$REPO/testdata/camera-neighbour.jpg" "$C_SHOT"
+G_SHOT="$WORK/generations-sample.jpg"
+cp -f "$REPO/testdata/lens-id-generations.jpg" "$G_SHOT"
 wine_config "$CFG_SRC"
-SAM='🔭: Sony DT 18–55mm F3.5–5.6 SAM'
-SAM_II='🔭: Sony DT 18–55mm F3.5–5.6 SAM II'
 KEY="i3k_$(printf 'w%.0s' $(seq 43))"
 
-ASKS="$(host "$Q_SHOT" 2>&1 >/dev/null | sed -n 's/^asks 🔭: //p')"
-if [ "$ASKS" = "Sony DT 18–55mm F3.5–5.6 SAM | Sony DT 18–55mm F3.5–5.6 SAM II" ]; then
-	ok "the host build asks between the SAM and the SAM II"
+G_OUT="$(host "$G_SHOT" 2>"$WORK/generations-host.err")"
+if ! printf '%s\n' "$G_OUT" | grep -qF '🔭' && ! grep -q '^asks\|^note' "$WORK/generations-host.err"; then
+	ok "the host build leaves a lens ID the frame can't settle alone: no lens line, nothing asked"
 else
-	bad "the host build asks: '$ASKS'"
+	bad "the host build guessed or asked: $(printf '%s\n' "$G_OUT" | grep -F '🔭') $(cat "$WORK/generations-host.err")"
+fi
+T_OUT="$(host "$REPO/testdata/lens-typo.jpg" 2>&1)"
+if printf '%s\n' "$T_OUT" | grep -qxF '🔭: smc Pentx-M 28mm F2.8' && ! printf '%s\n' "$T_OUT" | grep -q '^asks'; then
+	ok "a typo a person wrote is shown as written, and not asked about"
+else
+	bad "the typo: $(printf '%s\n' "$T_OUT" | grep -F '🔭')"
 fi
 
-cat >"$WORK/standin.py" <<PYEOF
+cat >"$WORK/standin.py" <<PYEOF2
 import http.server, json, sys
 KEY = "Bearer $KEY"
 class H(http.server.BaseHTTPRequestHandler):
@@ -1213,25 +1223,21 @@ class H(http.server.BaseHTTPRequestHandler):
 s = http.server.HTTPServer(("127.0.0.1", 0), H)
 print(s.server_address[1], flush=True)
 s.serve_forever()
-PYEOF
+PYEOF2
 rm -f "$WORK/standin.port" "$WORK/standin.log"
 python3 -I "$WORK/standin.py" "$WORK/standin.log" >"$WORK/standin.port" 2>/dev/null &
 STANDIN=$!
 wait_file "$WORK/standin.port" 5
 export CONTEXTEXIF_SERVER="http://127.0.0.1:$(head -1 "$WORK/standin.port")"
 
-(runexe "$WORK/question.log" "$Q_SHOT") &
+(runexe "$WORK/notes.log" "$C_SHOT") &
 QPID=$!
 if wait_window 20; then
 	ID="$(win_id)"
 	eval "$(xdotool getwindowgeometry --shell "$ID")"
+	BARE_H="$HEIGHT"
 	wait_clip '📷' 10
-	if clip | grep -qF '🔭'; then
-		bad "an unanswered question reached the clipboard"
-	else
-		ok "an unanswered question is not copied"
-	fi
-	shoot question
+	shoot notes-logged-out
 
 	# iso3200.net… is the fourth button: (W-347, H-22). The dialog opens with
 	# the key field focused; Enter is Log in.
@@ -1269,18 +1275,26 @@ if wait_window 20; then
 		else
 			bad "the dialog is still up after Esc"
 		fi
-		# Closing the dialog reads the photograph again: the collection holds the
-		# SAM II, so the question is settled and the clipboard follows. Read only
-		# after the app exits: pasting the key made xclip the selection's owner,
-		# and while another X client owns it a copy made from an open Wine window
-		# reaches X only when the process ends (CLAUDE.md, the lazy-publish trap).
+		# Closing the dialog reads the photograph again: the note appears under
+		# the camera row, and the window grows by exactly one note.
 		sleep 2
+		eval "$(xdotool getwindowgeometry --shell "$ID")"
+		shoot notes-logged-in
+		if [ "$HEIGHT" -eq $((BARE_H + 22)) ]; then
+			ok "logged in, a note goes under the camera row (the window grows by one note)"
+		else
+			bad "no note under the camera row (height $HEIGHT, was $BARE_H)"
+		fi
+		# Read only after the app exits: pasting the key made xclip the
+		# selection's owner, and while another X client owns it a copy made
+		# from an open Wine window reaches X only when the process ends
+		# (CLAUDE.md, the lazy-publish trap).
 		press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
 		wait $QPID 2>/dev/null
-		if wait_clip "$SAM_II" 15; then
-			ok "the collection settles the question once logged in"
+		if wait_clip '📷: Pentax MV1' 15 && clip | grep -qxF '📷: Pentax MV1' && ! clip | grep -qF '⚠'; then
+			ok "the note is not copied, and the camera line stays as written"
 		else
-			bad "the collection did not settle the question (clipboard: $(clip | grep -F '🔭' | head -1))"
+			bad "the copy after logging in: $(clip | tr '\n' '|')"
 		fi
 	else
 		bad "iso3200.net… opened no dialog"
@@ -1288,186 +1302,39 @@ if wait_window 20; then
 		wait $QPID 2>/dev/null
 	fi
 else
-	bad "window never appeared for the question checks"
+	bad "window never appeared for the collection checks"
 	kill $QPID 2>/dev/null
 fi
 
-# Still logged in, with the stand-in's Pentax MV in the collection: a frame
-# whose Comments block says "Pentax MV1" names a body the photographer doesn't
-# own but a near neighbour of one they do, so the 📷 row asks — the MV, then
-# Keep as written. The camera row is row 0, so its radios sit at y = 8 + 28 +
-# j*22, centres 46 and 68. As above, the clipboard is read after the app exits.
-C_SHOT="$WORK/camera-sample.jpg"
-cp -f "$REPO/testdata/camera-neighbour.jpg" "$C_SHOT"
 if [ -s "$CONFIG_DIR/collection.json" ] && grep -q '"pentax-mv"' "$CONFIG_DIR/collection.json"; then
 	ok "logging in fetches the cameras too"
 else
 	bad "the collection has no cameras ($(tr -d '\n' <"$CONFIG_DIR/collection.json" 2>/dev/null | head -c 200))"
 fi
-fresh_start
-(runexe "$WORK/camera.log" "$C_SHOT") &
-QPID=$!
-if wait_window 20; then
-	ID="$(win_id)"
-	eval "$(xdotool getwindowgeometry --shell "$ID")"
-	C_ASK_H="$HEIGHT"
-	shoot camera-question
-	xdotool windowactivate --sync "$ID"
-	xdotool mousemove --window "$ID" 60 46 click 1
-	if wait_file "$CONFIG_DIR/spellings.json" 10 && grep -q '"camera:pentaxmv1": "pentax-mv"' "$CONFIG_DIR/spellings.json" &&
-		grep -q '"cameras"' "$CONFIG_DIR/lenses.json" 2>/dev/null; then
-		ok "picking a camera keeps it as yours, and what the written name means"
-	else
-		bad "the camera pick was not remembered ($(tr -d '\n' <"$CONFIG_DIR/spellings.json" 2>/dev/null))"
-	fi
-	sleep 1
-	press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
-	wait $QPID 2>/dev/null
-	if wait_clip '📷: Pentax MV' 15 && clip | grep -qxF '📷: Pentax MV'; then
-		ok "a near-neighbour camera is asked about, and the pick is copied"
-	else
-		bad "the camera pick did not reach the clipboard ($(clip | grep -F '📷' | head -1))"
-	fi
-	fresh_start
-	(runexe "$WORK/camera2.log" "$C_SHOT") &
-	QPID=$!
-	if wait_window 20; then
-		eval "$(xdotool getwindowgeometry --shell "$(win_id)")"
-		press_until Escape 6 || xdotool windowkill "$(win_id)" 2>/dev/null
-		wait $QPID 2>/dev/null
-		if wait_clip '📷: Pentax MV' 15 && clip | grep -qxF '📷: Pentax MV' && [ "$HEIGHT" -lt "$C_ASK_H" ]; then
-			ok "the camera answer settles the same frame next time, without asking"
-		else
-			bad "the camera answer did not settle the frame (height $HEIGHT, was $C_ASK_H)"
-		fi
-	else
-		bad "window never appeared for the remembered-camera check"
-		kill $QPID 2>/dev/null
-	fi
-else
-	bad "window never appeared for the camera check"
-	kill $QPID 2>/dev/null
-fi
 
-# Logged out again (the files gone), the question is back: answer it by hand.
-rm -f "$CONFIG_DIR/iso3200.key" "$CONFIG_DIR/collection.json"
-fresh_start
-(runexe "$WORK/question2.log" "$Q_SHOT") &
-QPID=$!
-if wait_window 20; then
-	ID="$(win_id)"
-	wait_clip '📷' 10
-	xdotool windowactivate --sync "$ID"
-	xdotool mousemove --window "$ID" 60 74 click 1
-	if wait_clip "$SAM" 15 && clip | grep -qxF "$SAM"; then
-		ok "picking a lens fills the row and copies it"
-	else
-		bad "picking the first lens did not reach the clipboard"
-	fi
-	if wait_file "$CONFIG_DIR/lenses.json" 10 && grep -q '"sony-dt-18-55mm-f35-56-sam"' "$CONFIG_DIR/lenses.json"; then
-		ok "the pick is remembered as a lens you own (lenses.json)"
-	else
-		bad "the pick was not remembered"
-	fi
-	press_until Escape 6 || xdotool windowkill "$ID" 2>/dev/null
-	wait $QPID 2>/dev/null
-else
-	bad "window never appeared for the answer checks"
-	kill $QPID 2>/dev/null
-fi
-
-# And the next time, the answer settles it: copied on open, no question.
+# Still logged in, the SAM II owned: the generations frame still has no lens line.
 fresh_start
 xclip -selection clipboard </dev/null >/dev/null 2>&1
-(runexe "$WORK/question3.log" "$Q_SHOT") &
+(runexe "$WORK/generations.log" "$G_SHOT") &
 QPID=$!
 if wait_window 20; then
-	if wait_clip "$SAM" 15 && clip | grep -qxF "$SAM"; then
-		ok "a remembered answer settles the same question next time"
-	else
-		bad "the remembered answer did not settle the question"
-	fi
+	wait_clip '📷' 10
 	press_until Escape 6 || xdotool windowkill "$(win_id)" 2>/dev/null
 	wait $QPID 2>/dev/null
+	if clip | grep -qF '📷' && ! clip | grep -qF '🔭'; then
+		ok "owning one of the lenses behind a lens ID does not decide it"
+	else
+		bad "the generations frame, logged in: $(clip | tr '\n' '|')"
+	fi
 else
-	bad "window never appeared for the remembered-answer check"
+	bad "window never appeared for the lens-ID check"
 	kill $QPID 2>/dev/null
 fi
-# A typo a person wrote (lens-typo.jpg: "smc Pentx-M 28mm F2.8" on a Pentax MV)
-# is asked about with the catalogue's suggestions and Keep as written last: six
-# radios, the camera row first and the lens row second, so radio j's centre is
-# at y = 74 + 22*j and Keep as written at 184. Either answer is kept in
-# spellings.json under the name and the camera's mount.
-T_SHOT="$WORK/typo-sample.jpg"
-cp -f "$REPO/testdata/lens-typo.jpg" "$T_SHOT"
-TYPO='🔭: smc Pentx-M 28mm F2.8'
-FIXED='🔭: smc Pentax-M 28mm F2.8'
-T_ASKS="$(host "$T_SHOT" 2>&1 >/dev/null | sed -n 's/^asks 🔭: //p')"
-case "$T_ASKS" in
-"smc Pentax-M 28mm F2.8 | "*" | Keep as written: smc Pentx-M 28mm F2.8")
-	ok "a typo is asked about: the right spelling first, Keep as written last" ;;
-*) bad "the typo question is: '$T_ASKS'" ;;
-esac
-rm -f "$CONFIG_DIR/spellings.json"
 
-typo_run() { # typo_run <log> -> sets T_ID, T_H; leaves the window up
-	fresh_start
-	(runexe "$WORK/$1" "$T_SHOT") &
-	T_PID=$!
-	T_ID=""
-	wait_window 20 || return 1
-	T_ID="$(win_id)"
-	eval "$(xdotool getwindowgeometry --shell "$T_ID")"
-	T_H="$HEIGHT"
-	wait_clip '📷' 10
-}
-typo_close() {
-	press_until Escape 6 || xdotool windowkill "$T_ID" 2>/dev/null
-	wait $T_PID 2>/dev/null
-}
-
-if typo_run typo1.log; then
-	ASK_H="$T_H"
-	xdotool windowactivate --sync "$T_ID"
-	xdotool mousemove --window "$T_ID" 60 74 click 1
-	if wait_file "$CONFIG_DIR/spellings.json" 10 && grep -q '"smc-pentax-m-28mm-f28"' "$CONFIG_DIR/spellings.json"; then
-		ok "picking a spelling is kept for that name (spellings.json)"
-	else
-		bad "the picked spelling was not kept"
-	fi
-	typo_close
-	if typo_run typo2.log; then
-		if wait_clip "$FIXED" 15 && [ "$T_H" -lt "$ASK_H" ]; then
-			ok "the same typo is corrected next time, without asking"
-		else
-			bad "the typo was not corrected on the next open (height $T_H, was $ASK_H)"
-		fi
-		typo_close
-	fi
-
-	# Keep as written is an answer too, and also kept.
-	rm -f "$CONFIG_DIR/spellings.json"
-	if typo_run typo3.log; then
-		xdotool windowactivate --sync "$T_ID"
-		xdotool mousemove --window "$T_ID" 60 184 click 1
-		if wait_file "$CONFIG_DIR/spellings.json" 10 && grep -q '"smcpentxm28mmf28@pentax-k": ""' "$CONFIG_DIR/spellings.json"; then
-			ok "Keep as written is kept for that name"
-		else
-			bad "Keep as written was not kept ($(tr -d '\n' <"$CONFIG_DIR/spellings.json" 2>/dev/null))"
-		fi
-		typo_close
-	fi
-	if typo_run typo4.log; then
-		if wait_clip "$TYPO" 15 && [ "$T_H" -lt "$ASK_H" ]; then
-			ok "a name kept as written is not asked about again"
-		else
-			bad "a kept name was asked about again (height $T_H, was $ASK_H)"
-		fi
-		typo_close
-	fi
+if [ ! -e "$CONFIG_DIR/lenses.json" ] && [ ! -e "$CONFIG_DIR/spellings.json" ]; then
+	ok "nothing is remembered: no lenses.json or spellings.json"
 else
-	bad "window never appeared for the typo checks"
-	kill $T_PID 2>/dev/null
+	bad "answer files appeared: $(ls "$CONFIG_DIR" | tr '\n' ' ')"
 fi
 
 kill "$STANDIN" 2>/dev/null
@@ -1478,8 +1345,10 @@ say "11. Uninstalling with a key saved"
 # (which installs over the top) never touches it; only an uninstall decides.
 # With a key saved, /uninstall asks whether ContextEXIF will be installed again:
 # Yes keeps the key, No — the default button, so Enter — removes it with the
-# collection. /uninstall-quiet cannot ask, and removes it. The answers the
-# photographer gave (lenses.json) stay every time, with the settings.
+# collection. /uninstall-quiet cannot ask, and removes it. The answers a
+# photographer gave 0.10.0's window (lenses.json, no longer read) stay every
+# time, with the settings: they are theirs.
+printf '{"owned": ["sony-dt-18-55mm-f35-56-sam"]}\n' >"$CONFIG_DIR/lenses.json"
 save_key() {
 	printf '%s\n' "$KEY" >"$CONFIG_DIR/iso3200.key"
 	printf '{}\n' >"$CONFIG_DIR/collection.json"
@@ -1547,7 +1416,7 @@ else
 	kill $UPID 2>/dev/null
 fi
 if grep -q '"sony-dt-18-55mm-f35-56-sam"' "$CONFIG_DIR/lenses.json" 2>/dev/null && [ -s "$CONFIG" ]; then
-	ok "uninstalling keeps the settings and the answers given in the window"
+	ok "uninstalling keeps the settings and 0.10.0's answers"
 else
 	bad "an uninstall took the settings or lenses.json"
 fi

@@ -26,6 +26,10 @@
 //     labels are the output's whole point and are not going to be replaced by
 //     text, but a column of ten of them only reads to whoever chose them — and
 //     an unset row is an emoji and an empty box.
+//   - A line can carry notes under it — the camera or lens a person wrote is
+//     not in their iso3200.net collection — which are shown and never copied.
+//     The window reads a photograph; it does not decide or correct what the
+//     photograph says (that is Roll Data Manager's job).
 //   - "Copy" re-copies the current selection and edits, never the original
 //     parse. Nothing is written back to the image file.
 package ui
@@ -47,19 +51,16 @@ type Line struct {
 	// box, gives even less away. Empty means no tooltip for this row.
 	Tooltip string
 
-	// Choices, when there are any, are the lenses or bodies this line could be: the
-	// photograph narrowed it to these and could not choose. Each becomes a
-	// radio button under the row, none selected — the row keeps the file's own
-	// text, or nothing, until one is clicked. A row with choices is shown even
-	// when Unset, since the question is the point of it.
-	Choices []Choice
+	// Notes are said about this line, one under it each, and are never part
+	// of the copy: "This camera isn't in your iso3200.net collection". They
+	// show and hide with their row.
+	Notes []Note
 }
 
-// Choice is one answer to a row's question.
-type Choice struct {
-	Label string // the radio button: the lens's or body's name
-	Text  string // the whole row once this is picked ("🔭: Sony DT 18–70mm F3.5–5.6")
-	Key   string // handed to Request.Picked: opaque here, the caller's handle on what to remember
+// Note is one line of information under a row.
+type Note struct {
+	Text    string // what the window shows, a sentence
+	Tooltip string // the longer explanation, on hover; may be empty
 }
 
 // Account backs the iso3200.net button and its dialog. Every func may block
@@ -97,12 +98,6 @@ type Request struct {
 	// an error it returns is shown to the user, since a settings action that
 	// quietly does nothing is worse than one that explains itself.
 	Settings func() error
-
-	// Picked, when non-nil, is told the Key of every choice the user clicks, so
-	// the caller can remember the answer (the lens as owned, what a written
-	// name means) and the next photograph asking the same question is settled
-	// without asking. An error is shown; the pick itself stands either way.
-	Picked func(key string) error
 
 	// Account, when non-nil, backs an "iso3200.net…" button.
 	Account *Account

@@ -18,57 +18,52 @@ import (
 // pen.
 const maxSuffix = 2
 
-// CameraSpellingKey is what an answer about a written camera name is kept
-// under: the name as the catalogue compares names, marked as a camera's so it
-// never meets a lens's key (SpellingKey) in the same file.
-func CameraSpellingKey(raw string) string { return "camera:" + names.Normalise(raw) }
+// maxHave is the most owned bodies a notice names. More than that and the list
+// says nothing a person could act on.
+const maxHave = 3
 
-// IdentifyCamera checks a camera name a person wrote against the bodies they
-// own, and asks when the file names a body they don't but a near neighbour of
-// one they do: a frame tagged "Pentax MV" by someone who has only ever had an
-// MV1, or "Pentax K-x" (digital) on a scan from a KX (film). It never settles on
-// its own — a wrong camera on a photograph is worse than the one the file says
-// — so the result is a question, with Keep as written beside the choices, or
-// nothing. The one exception is the photographer's own earlier answer for this
-// text (known.Spelling): a body, or keep it as written.
+// Notice is what ContextEXIF says when a photograph names gear the
+// photographer's iso3200.net collection doesn't have: the record the name
+// resolves to, as the catalogue shows it ("" when it resolves to none), and the
+// owned bodies near it. It is information only. The window shows it under the
+// row and never copies it, and nothing changes the photograph's text: fixing a
+// file that names the wrong camera is Roll Data Manager's job, not this
+// reader's (decided 2026-12-01).
+type Notice struct {
+	Name string
+	Have []string
+}
+
+// CheckCamera checks a camera name a person wrote against the bodies they own,
+// and returns a notice when the file names a body that isn't one of them: a
+// frame tagged "Pentax MV" by someone who has only ever had an MV1, or "Pentax
+// K-x" (digital) on a scan from a KX (film). The notice names the owned
+// near neighbours, if there are any.
 //
 // The caller decides whose name it is: a camera's own Make and Model is the
-// maker's spelling and is never checked.
+// maker's spelling, and naming a body you don't own is no mistake in the file,
+// so it is never checked.
 //
-// medium is the photograph's — "film" for a scan — and only bodies owned in it
+// medium is the photograph's ("film" for a scan), and only bodies owned in it
 // count (or ones whose medium the collection doesn't say): a scan naming the
-// Pentax K-x, a digital body, is asked about even by someone who owns one, when
+// Pentax K-x, a digital body, gets a notice even for someone who owns one, when
 // they also own the film KX. "" counts every body.
 //
 // What counts as a neighbour (neighbours): the same maker, a shared mount (or
 // none on record for either), and model names that agree once the maker's name
 // is set aside, or where one runs on past the other by at most maxSuffix
-// characters. A name the catalogue does not know at all gets its close
-// spellings among the bodies owned. Nothing owned, nothing asked.
-func IdentifyCamera(raw, medium string, known Known) Identified {
+// characters. A name the catalogue does not resolve gets a notice only when some
+// of its close spellings are owned bodies. Nothing owned, no notice: an empty
+// collection is not evidence against anything.
+func CheckCamera(raw, medium string, known Known) (Notice, bool) {
 	ix, err := index()
-	if err != nil || strings.TrimSpace(raw) == "" {
-		return Identified{}
-	}
-	key := CameraSpellingKey(raw)
-	if known.Spelling != nil {
-		if slug, ok := known.Spelling(key); ok {
-			if slug == "" {
-				return Identified{} // kept as written, by the photographer's say-so
-			}
-			if r, ok := ix.Record(names.Camera, slug); ok {
-				return Identified{Name: display(r.Name), Slug: r.Slug}
-			}
-			// A slug the catalogue no longer has: ask again, if there is a question.
-		}
-	}
-	if known.OwnsCamera == nil {
-		return Identified{}
+	if err != nil || strings.TrimSpace(raw) == "" || known.OwnsCamera == nil {
+		return Notice{}, false
 	}
 	owns := func(slug string) bool { return known.OwnsCamera(slug, medium) }
 	f, err := catalogueFile()
 	if err != nil {
-		return Identified{}
+		return Notice{}, false
 	}
 	var owned []*names.Record
 	for _, r := range f.cameras {
@@ -77,21 +72,23 @@ func IdentifyCamera(raw, medium string, known Known) Identified {
 		}
 	}
 	if len(owned) == 0 {
-		return Identified{}
+		return Notice{}, false
 	}
 	res, err := ix.Resolve(names.Camera, raw, nil)
 	if err != nil {
-		return Identified{}
+		return Notice{}, false
 	}
-	var recs []*names.Record
+	var n Notice
+	var near []*names.Record
 	switch {
 	case res.Resolved():
 		if owns(res.Match.Slug) {
-			return Identified{} // theirs: nothing to say
+			return Notice{}, false // theirs: nothing to say
 		}
+		n.Name = display(res.Match.Name)
 		for _, y := range owned {
 			if f.neighbours(res.Match, y) {
-				recs = append(recs, y)
+				near = append(near, y)
 			}
 		}
 	default:
@@ -102,19 +99,44 @@ func IdentifyCamera(raw, medium string, known Known) Identified {
 		// ", "Olympus OM-".)
 		for _, c := range res.Candidates {
 			if owns(c.Slug) {
-				recs = append(recs, c)
+				near = append(near, c)
 			}
 		}
+		if len(near) == 0 {
+			return Notice{}, false // a name we can't place, and nothing of theirs near it
+		}
 	}
-	recs = uniqueRecords(recs)
-	if len(recs) == 0 || len(recs) > maxChoices {
-		return Identified{}
+	if near = uniqueRecords(near); len(near) <= maxHave {
+		for _, r := range near {
+			n.Have = append(n.Have, display(r.Name))
+		}
 	}
-	out := Identified{Choices: make([]Choice, len(recs)), Key: key}
-	for i, r := range recs {
-		out.Choices[i] = Choice{Name: display(r.Name), Slug: r.Slug}
+	return n, true
+}
+
+// CheckLens checks a lens name a person wrote against the lenses they own, and
+// returns a notice when it names one lens the catalogue knows and the
+// collection doesn't have. camera, as the file names it, picks between lenses
+// sold in several mounts, the way Canonicalise does. A name that fits several
+// lenses, or none, says too little to notice anything about, and a collection
+// with no lenses in it is not evidence against anything.
+//
+// The same rule about whose name it is applies as for CheckCamera: a lens the
+// camera reported (EXIF LensModel, a lens ID) is never checked.
+func CheckLens(raw, camera string, known Known) (Notice, bool) {
+	ix, err := index()
+	if err != nil || strings.TrimSpace(raw) == "" || known.Owns == nil {
+		return Notice{}, false
 	}
-	return out
+	var hint *names.Hint
+	if res, err := ix.Resolve(names.Camera, camera, nil); err == nil {
+		hint = names.CameraHint(res.Match)
+	}
+	res, err := ix.Resolve(names.Lens, raw, hint)
+	if err != nil || !res.Resolved() || known.owns(res.Match.Slug) {
+		return Notice{}, false
+	}
+	return Notice{Name: display(res.Match.Name)}, true
 }
 
 // neighbours reports whether bodies x and y are near enough that a file naming

@@ -106,7 +106,7 @@ func fieldsFromXMP(props map[xmp.Property]string) map[string]string {
 // analogExifTemperature formats AnalogExif's DeveloperTemperature for display.
 // AnalogExif stores the developing temperature as a bare Celsius number
 // ("22.25"), which is ambiguous once joined into the lab line, so the °C unit is
-// appended here ("22.25°C"). This applies only to the XMP source; a roll-CLI
+// appended here ("22.25°C"). This applies only to the XMP source; a Metadata Standard
 // Comments-block "Temperature" passes through verbatim (its writer owns the
 // unit). Empty in, empty out; a value already carrying a unit is left untouched.
 func analogExifTemperature(v string) string {

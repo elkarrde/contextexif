@@ -59,17 +59,18 @@ type General struct {
 	// the embedded iso3200.net catalogue into the catalogue's spelling. Off by
 	// default: the catalogue's spelling isn't always the better caption, and the
 	// zero value of a config.toml predating the key means the same. Spelling
-	// only: naming a lens the file left ambiguous is IdentifyGear. See
+	// only: naming the lens behind a lens ID is IdentifyGear. See
 	// internal/catalogue.
 	CanonicalNames bool `toml:"canonical_names,omitempty"`
 
-	// IdentifyGear lets the catalogue identify a lens the file leaves open: the
-	// number an A-mount body writes, or a name that fits several lenses ("18-70"
-	// on an A55). What the photograph itself cannot settle is settled by the
-	// lenses you own — the iso3200.net collection, if you have logged in, and
-	// the answers you gave in the window — and what those cannot settle, the
-	// window asks. On by default; a pointer so that a config.toml written
-	// before the key existed means on too. Read it through IdentifiesGear.
+	// IdentifyGear lets the catalogue read gear off the photograph: the lens
+	// behind the number an A-mount body writes, when the frame's own evidence
+	// leaves one lens, and — once logged in to iso3200.net — a note under the
+	// camera or lens row when a name a person wrote isn't in the collection. It
+	// never picks between lenses and never changes a name to match the
+	// collection: that is Roll Data Manager's job. On by default; a pointer so
+	// that a config.toml written before the key existed means on too. Read it
+	// through IdentifiesGear.
 	IdentifyGear *bool `toml:"identify_gear,omitempty"`
 }
 
@@ -87,8 +88,8 @@ const (
 // occasions when reading beats copying.
 func (g General) CopiesOnOpen() bool { return boolOrDefault(g.CopyOnOpen, true) }
 
-// IdentifiesGear reports whether the catalogue may identify an ambiguous lens
-// (see IdentifyGear). An absent key means on.
+// IdentifiesGear reports whether the catalogue may read gear off the
+// photograph (see IdentifyGear). An absent key means on.
 func (g General) IdentifiesGear() bool { return boolOrDefault(g.IdentifyGear, true) }
 
 // boolOrDefault resolves an optional TOML boolean: nil (the key is absent from

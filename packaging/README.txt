@@ -67,23 +67,20 @@ Otherwise:
 
 Hover any line to see which section it is.
 
-When a photograph doesn't say exactly which lens it was - a Minolta or Sony
-body records a number that fits several lenses, a name like "18-70" fits two,
-or a lens name has a typo in it - the lens line asks: one button per lens,
-and "Keep as written" when there is a written name to keep. Nothing from that
-line is copied until you pick. Your answer is remembered, so the next
-photograph with the same lens or the same name doesn't ask again.
+ContextEXIF shows what is in the photograph and lets you edit it before
+copying. It never decides what the photograph meant: when a Minolta or Sony
+body records a lens number that fits several lenses, the lens line is left
+out rather than guessed.
 
 The "iso3200.net..." button connects your lens and camera collection on
 iso3200.net: make a key on the key page it opens, paste it in, and press
-Log in. A lens you own then settles most of those questions before they
-are asked. And when a scan names a camera you don't own but one close to
-it that you do (a Pentax MV for an MV1), the window asks which it was.
-If you logged in with version 0.10.0, press Sync now once to fetch your
-cameras. That
+Log in. Then, when a camera or lens someone wrote isn't in your collection,
+a note says so under that line, naming the closest one you do have (a scan
+tagged Pentax MV1 when your camera is an MV). The note is never copied. To
+correct the file itself, use Roll Data Manager. If you logged in with
+version 0.10.0, press Sync now once to fetch your cameras. That
 button (Log in, Sync now) is the only thing that ever goes online; opening a
 photograph reads the copy kept on your computer.
-
 
 Uninstalling
 ------------
@@ -94,7 +91,7 @@ Any one of:
   - uninstall.bat, if you still have this folder
 
 Your settings file is kept, in %APPDATA%\contextexif, in case you install
-again, together with your answers to the lens questions.
+again (and so are any answers you gave version 0.10.0's lens questions).
 
 If you logged in to iso3200.net, the uninstaller asks whether you will be
 installing ContextEXIF again. Yes keeps your key, so the next install is
@@ -110,5 +107,6 @@ About
 ContextEXIF is free software under the MPL-2.0 - see LICENSE.
 Source, issues and newer versions: https://codeberg.org/elkarrde/contextexif
 
-It reads the metadata written by ExifNotes and by the iso3200 roll CLI, and
-falls back to standard EXIF tags for the fields a camera records itself.
+It reads the metadata written by ExifNotes, and the format iso3200's Roll
+Data Manager is being built to write, and falls back to standard EXIF tags
+for the fields a camera records itself.

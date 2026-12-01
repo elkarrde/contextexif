@@ -32,12 +32,12 @@ boxes only shape what lands on the clipboard — they do not touch the JPEG.
    section it is — the emoji are short, the tooltips are not. Edit any line if
    you like, press **Copy** to re-copy, `Esc` or close to exit.
 
-   When the photograph leaves its lens open — a number that fits several lenses,
-   or a name like `18-70` — and your lenses can't settle it, the 🔭 row asks:
-   one radio button per lens, nothing copied until you pick, and **Keep as
-   written** when the file names the lens itself. The same goes for a typo in a
-   lens name. Your pick is remembered — as a lens you own, and as what that name
-   means — so the next photograph doesn't ask again.
+   ContextEXIF shows what is in the photograph and lets you edit it before
+   copying — it never decides what the photograph meant. If you are logged in
+   to iso3200.net and a camera or lens someone wrote isn't in your collection,
+   a note says so under that line (`⚠ This camera isn't in your iso3200.net
+   collection (closest there: Pentax MV)`). The note is never copied; to
+   correct the file itself, use Roll Data Manager.
 
    Set `copy_on_open = false` if you would rather nothing reached the clipboard
    until you press **Copy** — handy for reading a file's metadata without
@@ -71,7 +71,8 @@ Any one of:
 - `uninstall.bat`, if you still have the unzipped folder
 
 Your `config.toml` is kept, in `%APPDATA%\contextexif`, in case you install
-again, and so are your answers to the lens questions. If you logged in to
+again (and so are the answers you gave version 0.10.0's lens questions, if
+any). If you logged in to
 iso3200.net, the uninstaller asks whether you will be installing ContextEXIF
 again: **Yes** keeps the key, so the next install is logged in; **No** (the
 default) removes the key and the copy of your collection. An update never asks:
@@ -100,7 +101,7 @@ Fields are filled in precedence order — first hit wins per field:
    [ExifNotes](https://github.com/exifnotes) app.
 2. **Comments block** — a `Key: Value`-per-line block in
    `Exif.Photo.UserComment` (falling back to the Windows `XPComment` mirror).
-   Both the roll-CLI Metadata Standard keys and ExifNotes' own labels are
+   Both the Metadata Standard keys and ExifNotes' own labels are
    accepted here.
 3. **Standard EXIF tags** — camera (`Make`+`Model`), lens (`LensModel`), and the
    exposure line (exposure time, aperture, EI, focal length), used only as a
@@ -113,25 +114,23 @@ Fields are filled in precedence order — first hit wins per field:
 4. **ImageDescription / dc:description** — last resort, display only.
 
 The iso3200.net catalogue is built into the binary, and with `identify_gear` (on
-by default) it identifies a lens the file leaves open. A Minolta or Sony A-mount
-body writes its lens as a number: the catalogue names it (`Minolta AF 50mm F1.7`
-where a Sony SLT wrote only `50mm F1.7`, or a lens line where there was none),
-narrowed by the photograph's own focal length and aperture. A name that is only a
-spec (`18-70`) is matched against the lenses of the camera's mount, and a typo a
-person wrote (`smc Pentx-M 28mm F2.8`) gets the catalogue's spellings that fit
-the mount. When several lenses remain, the one you own settles it — from your
-iso3200.net collection, or from an answer you gave the window before — and
-otherwise the window asks, with **Keep as written** whenever there is a written
-name to keep. What you answer about a name is remembered for that name on that
-mount, so a typo is corrected once. A lens a person wrote is never replaced by a
-number, and nothing is ever written back to the file.
+by default) it names the lens behind a lens ID. A Minolta or Sony A-mount body
+writes its lens as a number: when the photograph's own focal length and aperture
+leave one lens for it, the catalogue names it (`Minolta AF 50mm F1.7` where a
+Sony SLT wrote only `50mm F1.7`, or a lens line where there was none). When they
+leave several, the number stays unread: ContextEXIF doesn't guess, and doesn't
+ask. A lens a person wrote is never replaced by a number, a typo or a vague name
+(`18-70`) is shown as written, and nothing is ever written back to the file.
+Picking between lenses and correcting names is what Roll Data Manager, the
+writer of this format, is for.
 
-A camera name a person wrote — on a scan, the body ExifNotes put in Make and
-Model — is checked against the cameras you own: when it names one you don't but
-a near neighbour of one you do (a frame tagged `Pentax MV` by someone who has
-only ever had an MV1), the window asks which it was, with **Keep as written**.
-It is never changed without asking, and a digital camera's own name is never
-questioned.
+Once you are logged in to iso3200.net (below), a camera or lens name *a person
+wrote* — in XMP or the Comments block, or on a scan the body ExifNotes put in
+Make and Model — is checked against your collection, and one you have never had
+gets a note under its line, naming the closest you do have: a frame tagged
+`Pentax MV1` by someone whose camera is an MV. Nothing changes, and the note is
+not copied. A digital camera's own name, and the lens it reported, are never
+checked.
 
 With `canonical_names = true` (off by default), a camera, lens, film, filter,
 scanner or developer name that fits exactly one catalogue record is also
@@ -139,16 +138,16 @@ respelled the catalogue's way.
 
 ### iso3200.net, and when the app goes online
 
-Your lens and camera collection on iso3200.net settles most questions before the
-window has to ask. Press **iso3200.net…**, make a key on the key page it opens, and paste it
-in: the app checks it, then keeps the key and a copy of your lenses and cameras beside
-`config.toml` (`iso3200.key`, `collection.json`; your window answers are in
-`lenses.json` and `spellings.json`), readable by you only. **Log in and Sync now are the only times the
-app goes online** — opening a photograph reads the copy on disk, so a window
-never waits on a connection. Log out removes the key and the copy and keeps your
-answers. Delete a line from `spellings.json`, or the file, to be asked about a
-name again. For now `/my/api/` answers from the home network only;
-`CONTEXTEXIF_SERVER` points the app at another server.
+Your lens and camera collection on iso3200.net is what the notes compare
+against. Press **iso3200.net…**, make a key on the key page it opens, and paste
+it in: the app checks it, then keeps the key and a copy of your lenses and
+cameras beside `config.toml` (`iso3200.key`, `collection.json`), readable by you
+only. **Log in and Sync now are the only times the app goes online** — opening a
+photograph reads the copy on disk, so a window never waits on a connection. Log
+out removes the key and the copy. (Version 0.10.0 also kept your answers to its
+lens questions in `lenses.json` and `spellings.json`; 0.11.0 no longer reads
+them, and leaves them where they are.) For now `/my/api/` answers from the home
+network only; `CONTEXTEXIF_SERVER` points the app at another server.
 
 If every field in a section is empty, the whole line is dropped — no blank lines,
 no placeholder dashes.

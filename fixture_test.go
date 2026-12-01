@@ -256,14 +256,14 @@ func TestFixtures(t *testing.T) {
 			absent: []string{"🔭", "PENTAX-FA", "28-70"},
 		},
 		{
-			// A-mount lens IDs, with identify_gear at its default (on) and
-			// nothing owned. TestIdentifyGear covers the rest.
+			// A-mount lens IDs, with identify_gear at its default (on).
+			// TestIdentifyGear covers the rest.
 			file: "lens-id-frame.jpg",
 			want: []string{"🔭: Minolta AF Zoom 70–210mm F4"}, // 210mm is past every Sigma's range
 		},
 		{
-			// LensType 55: the SAM or the SAM II, which no evidence separates.
-			// Nothing owned, so no lens line: the window asks instead.
+			// LensType 55: the SAM or the SAM II, which no evidence separates,
+			// so no lens line: ContextEXIF does not guess.
 			file:   "lens-id-generations.jpg",
 			want:   []string{"📷: KONICA MINOLTA DYNAX 7D"},
 			absent: []string{"🔭"},
@@ -277,15 +277,15 @@ func TestFixtures(t *testing.T) {
 			want: []string{"🔭: LEICA DG SUMMILUX 25/F1.4"}, // from MakerNote, as the camera wrote it
 		},
 		{
-			// A typo a person wrote: asked about in the window, so the block
-			// keeps it as written. TestIdentifyGear covers the answers.
+			// A typo a person wrote: shown as written. Correcting it is Roll
+			// Data Manager's job.
 			file: "lens-typo.jpg",
 			want: []string{"🔭: smc Pentx-M 28mm F2.8"},
 		},
 		{
 			// A camera a person wrote, a near neighbour of the body the frame
-			// came from: with no collection, nothing to compare, so it stands.
-			// TestIdentifyCamera covers the question.
+			// came from: shown as written, collection or not.
+			// TestCollectionNotices covers the notice.
 			file: "camera-neighbour.jpg",
 			want: []string{"📷: Pentax MV1"},
 		},
@@ -294,7 +294,7 @@ func TestFixtures(t *testing.T) {
 			want: []string{"🔭: Minolta 70-210 F4 \"Beercan\""}, // from the Comments block
 		},
 		{
-			// The roll CLI Metadata Standard vocabulary — the designed primary
+			// The Metadata Standard vocabulary — the designed primary
 			// source, hand-authored because the tool that will write it does
 			// not exist yet. Four of these fields no camera records and no
 			// photograph in the library carries.
@@ -499,16 +499,83 @@ func TestCanonicalNames(t *testing.T) {
 	}
 }
 
-// TestIdentifyGear covers identify_gear end to end, through Analyse: each way a
-// lens comes out of a photograph — named by its lens ID, asked about, settled by
-// a lens the photographer owns, left as a person wrote it — and the switches
-// that turn it off.
+// TestIdentifyGear covers identify_gear's lens IDs end to end, through Analyse:
+// a number the frame's own evidence settles is named, one it doesn't is left
+// alone, a person's lens always wins, and nothing the photographer owns changes
+// any of it — ContextEXIF reads a photograph and never decides what it means
+// (2026-12-01). And the switches that turn it off.
 func TestIdentifyGear(t *testing.T) {
-	const (
-		samSlug   = "sony-dt-18-55mm-f35-56-sam"
-		samIISlug = "sony-dt-1855mm-f3556-sam-ii"
-	)
-	owning := func(slugs ...string) func(string) bool {
+	everything := func(string) bool { return true }
+	tests := []struct {
+		name, file string
+		lens       string // the Lens field afterwards ("" for none)
+	}{
+		{name: "the frame settles a lens ID", file: "lens-id-frame.jpg", lens: "Minolta AF Zoom 70–210mm F4"},
+		{name: "generations: the frame can't choose, so no lens line", file: "lens-id-generations.jpg"},
+		{name: "a Sony's short form replaced", file: "lens-id-sony.jpg", lens: "Minolta AF 50mm F1.7"},
+		{name: "a person's lens wins over the number", file: "lens-id-human.jpg", lens: `Minolta 70-210 F4 "Beercan"`},
+		{name: "a bare spec stays as the camera wrote it", file: "gps-long-exposure.jpg", lens: "50mm F1.7"},
+		{name: "a Pentax number is not read", file: "lens-makernote-numeric.jpg"},
+		{name: "a camera's own spelling stays", file: "lens-camera-string.jpg", lens: "LEICA DG SUMMILUX 25/F1.4"},
+		{name: "a typo stays as written", file: "lens-typo.jpg", lens: "smc Pentx-M 28mm F2.8"},
+		{name: "a named lens the catalogue lacks is left alone", file: "digital-exif-filter.jpg",
+			lens: "Photoline AF Wide II 24mm F2.8"},
+	}
+	cfg := testConfig(t)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", tt.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, known := range []catalogue.Known{{}, {Owns: everything}} {
+				res, err := meta.Analyse(data, cfg, known)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := res.Fields["Lens"]; got != tt.lens {
+					t.Errorf("Lens = %q, want %q (owning everything: %v)", got, tt.lens, known.Owns != nil)
+				}
+			}
+		})
+	}
+
+	// Both switches keep the catalogue out. identify_gear = false is the app as
+	// it was before; enable_exif_fallback = false keeps the number out, since
+	// MakerNote is standard EXIF, as it keeps out LensModel.
+	off := false
+	for name, cfg := range map[string]contextexif.Config{
+		"identify_gear off":        func() contextexif.Config { c := testConfig(t); c.General.IdentifyGear = &off; return c }(),
+		"enable_exif_fallback off": func() contextexif.Config { c := testConfig(t); c.General.EnableExifFallback = false; return c }(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", "lens-id-frame.jpg"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := meta.Analyse(data, cfg, catalogue.Known{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Fields["Lens"] != "" {
+				t.Errorf("lens %q", res.Fields["Lens"])
+			}
+		})
+	}
+}
+
+// TestCollectionNotices is the collection check end to end: whose name it is (a
+// person's, or a film frame's hand-set Make and Model, but never a digital
+// camera's own), what the collection makes of it — and that a notice never
+// changes the field it is about.
+func TestCollectionNotices(t *testing.T) {
+	bodies := func(owned map[string]string) func(string, string) bool {
+		return func(slug, medium string) bool {
+			m, ok := owned[slug]
+			return ok && (medium == "" || m == "" || m == medium)
+		}
+	}
+	lenses := func(slugs ...string) func(string) bool {
 		return func(s string) bool {
 			for _, x := range slugs {
 				if x == s {
@@ -520,131 +587,31 @@ func TestIdentifyGear(t *testing.T) {
 	}
 	tests := []struct {
 		name, file string
-		owns       func(string) bool
-		lens       string   // the Lens field afterwards ("" for none)
-		ask        []string // the slugs the window would offer
+		known      catalogue.Known
+		camera     string // the notice under 📷: "name / have", "" for none
+		lens       string // the notice under 🔭: its name, "" for none
 	}{
-		{name: "the frame settles a lens ID", file: "lens-id-frame.jpg", lens: "Minolta AF Zoom 70–210mm F4"},
-		{name: "generations: asked", file: "lens-id-generations.jpg", ask: []string{samSlug, samIISlug}},
-		{name: "generations: the one owned", file: "lens-id-generations.jpg", owns: owning(samIISlug),
-			lens: "Sony DT 18–55mm F3.5–5.6 SAM II"},
-		{name: "generations: both owned, asked between them", file: "lens-id-generations.jpg",
-			owns: owning(samSlug, samIISlug), ask: []string{samSlug, samIISlug}},
-		{name: "a Sony's short form replaced", file: "lens-id-sony.jpg", lens: "Minolta AF 50mm F1.7"},
-		{name: "a person's lens wins over the number", file: "lens-id-human.jpg", lens: `Minolta 70-210 F4 "Beercan"`},
-		// No MakerNote, so no number: the camera's "50mm F1.7" is a bare spec,
-		// which on the A-mount is the original AF 50mm F1.7 or its RS.
-		{name: "a bare spec: asked", file: "gps-long-exposure.jpg", lens: "50mm F1.7",
-			ask: []string{"minolta-af-50mm-f17", "minolta-af-50mm-f17-rs"}},
-		{name: "a bare spec: the one owned", file: "gps-long-exposure.jpg", owns: owning("minolta-af-50mm-f17-rs"),
-			lens: "Minolta AF 50mm F1.7 RS"},
-		{name: "a Pentax number is not read", file: "lens-makernote-numeric.jpg"},
-		// The camera's own spelling, which has close catalogue spellings: not a
-		// typo, so not asked about. Respelling it is canonical_names'.
-		{name: "a camera's own spelling is not a typo", file: "lens-camera-string.jpg", lens: "LEICA DG SUMMILUX 25/F1.4"},
-		// A typo a person wrote: asked, the right spelling first, never settled
-		// by ownership. What they answer is TestIdentifyGearSpellings'.
-		{name: "a typo: asked", file: "lens-typo.jpg", lens: "smc Pentx-M 28mm F2.8",
-			ask: []string{"smc-pentax-m-28mm-f28", "smc-pentax-m-28mm-f2", "smc-pentax-f-28mm-f28", "smc-pentax-a-28mm-f28", "smc-pentax-28mm-f2"}},
-		{name: "a named lens the catalogue lacks is left alone", file: "digital-exif-filter.jpg",
-			lens: "Photoline AF Wide II 24mm F2.8"},
-	}
-	cfg := testConfig(t)
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			data, err := os.ReadFile(filepath.Join("testdata", tt.file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			res, err := meta.Analyse(data, cfg, catalogue.Known{Owns: tt.owns})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := res.Fields["Lens"]; got != tt.lens {
-				t.Errorf("Lens = %q, want %q", got, tt.lens)
-			}
-			var asked []string
-			for _, c := range res.Questions["Lens"].Choices {
-				asked = append(asked, c.Slug)
-			}
-			if strings.Join(asked, " ") != strings.Join(tt.ask, " ") {
-				t.Errorf("asks %q, want %q", asked, tt.ask)
-			}
-		})
-	}
-
-	// A question about a written name carries the key its answer is kept under;
-	// one about a lens ID does not.
-	t.Run("question keys", func(t *testing.T) {
-		for file, wantKey := range map[string]bool{"lens-typo.jpg": true, "gps-long-exposure.jpg": true, "lens-id-generations.jpg": false} {
-			data, err := os.ReadFile(filepath.Join("testdata", file))
-			if err != nil {
-				t.Fatal(err)
-			}
-			res, err := meta.Analyse(data, cfg, catalogue.Known{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := res.Questions["Lens"].Key != ""; got != wantKey {
-				t.Errorf("%s: key %q, want one: %v", file, res.Questions["Lens"].Key, wantKey)
-			}
-		}
-	})
-
-	// Both switches keep the catalogue out. identify_gear = false is the app as
-	// it was before; enable_exif_fallback = false keeps the number out, since
-	// MakerNote is standard EXIF, as it keeps out LensModel.
-	off := false
-	for name, cfg := range map[string]contextexif.Config{
-		"identify_gear off":        func() contextexif.Config { c := testConfig(t); c.General.IdentifyGear = &off; return c }(),
-		"enable_exif_fallback off": func() contextexif.Config { c := testConfig(t); c.General.EnableExifFallback = false; return c }(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			for _, f := range []string{"lens-id-frame.jpg", "lens-id-generations.jpg"} {
-				data, err := os.ReadFile(filepath.Join("testdata", f))
-				if err != nil {
-					t.Fatal(err)
-				}
-				res, err := meta.Analyse(data, cfg, catalogue.Known{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if res.Fields["Lens"] != "" || res.Questions != nil {
-					t.Errorf("%s: lens %q, questions %v", f, res.Fields["Lens"], res.Questions)
-				}
-			}
-		})
-	}
-}
-
-// TestIdentifyCamera is the camera check end to end: whose name it is (a
-// person's, or a film frame's hand-set Make and Model, but never a digital
-// camera's own), what the collection makes of it, and an answer kept — and the
-// lens then read on the body the answer names.
-func TestIdentifyCamera(t *testing.T) {
-	owning := func(bodies map[string]string) func(string, string) bool {
-		return func(slug, medium string) bool {
-			m, ok := bodies[slug]
-			return ok && (medium == "" || m == "" || m == medium)
-		}
-	}
-	tests := []struct {
-		name, file string
-		owned      map[string]string
-		camera     string // the Camera field afterwards
-		ask        string // the slugs offered, space-separated
-	}{
-		{name: "a person's camera, a neighbour owned: asked", file: "camera-neighbour.jpg",
-			owned: map[string]string{"pentax-mv": "film"}, camera: "Pentax MV1", ask: "pentax-mv"},
+		{name: "a person's camera, a neighbour owned", file: "camera-neighbour.jpg",
+			known: catalogue.Known{OwnsCamera: bodies(map[string]string{"pentax-mv": "film"})}, camera: "Pentax MV1 / Pentax MV"},
 		{name: "a person's camera, owned: nothing to say", file: "camera-neighbour.jpg",
-			owned: map[string]string{"pentax-mv1": "film", "pentax-mv": "film"}, camera: "Pentax MV1"},
-		{name: "no collection: nothing", file: "camera-neighbour.jpg", camera: "Pentax MV1"},
+			known: catalogue.Known{OwnsCamera: bodies(map[string]string{"pentax-mv1": "film"})}},
+		{name: "no collection: nothing", file: "camera-neighbour.jpg"},
 		{name: "a scan's Make and Model are a person's", file: "scan-xmp-full.jpg",
-			owned: map[string]string{"pentax-mv1": "film"}, camera: "Pentax MV", ask: "pentax-mv1"},
+			known: catalogue.Known{OwnsCamera: bodies(map[string]string{"pentax-mv1": "film"})}, camera: "Pentax MV / Pentax MV1"},
 		{name: "a scan counts film bodies only", file: "scan-xmp-full.jpg",
-			owned: map[string]string{"pentax-mv1": "digital"}, camera: "Pentax MV"},
-		{name: "a digital camera's own Make and Model are never asked about", file: "digital-exif-filter.jpg",
-			owned: map[string]string{"pentax-k-5-ii": ""}, camera: "PENTAX K-5"}, // no medium: counts for any frame
+			known: catalogue.Known{OwnsCamera: bodies(map[string]string{"pentax-mv": "digital", "pentax-mx": "film"})}, camera: "Pentax MV / "},
+		{name: "a digital camera's own Make and Model are never checked", file: "digital-exif-filter.jpg",
+			known: catalogue.Known{OwnsCamera: bodies(map[string]string{"pentax-k-5-ii": ""})}},
+		{name: "a person's lens, not owned", file: "scan-xmp-full.jpg",
+			known: catalogue.Known{Owns: lenses("minolta-af-50mm-f17")}, lens: "smc Pentax-M 28mm F2.8"},
+		{name: "a person's lens, owned", file: "scan-xmp-full.jpg",
+			known: catalogue.Known{Owns: lenses("smc-pentax-m-28mm-f28")}},
+		{name: "a typo names no one lens: nothing", file: "lens-typo.jpg",
+			known: catalogue.Known{Owns: lenses("minolta-af-50mm-f17")}},
+		{name: "a camera's lens is never checked", file: "lens-makernote-canon.jpg",
+			known: catalogue.Known{Owns: lenses("sony-dt-18-70mm-f35-56")}},
+		{name: "nor is one named from its lens ID", file: "lens-id-sony.jpg",
+			known: catalogue.Known{Owns: lenses("sony-dt-18-70mm-f35-56")}},
 	}
 	cfg := testConfig(t)
 	for _, tt := range tests {
@@ -653,117 +620,43 @@ func TestIdentifyCamera(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var known catalogue.Known
-			if tt.owned != nil {
-				known.OwnsCamera = owning(tt.owned)
-			}
-			res, err := meta.Analyse(data, cfg, known)
+			plain, err := meta.Analyse(data, cfg, catalogue.Known{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := res.Fields["Camera"]; got != tt.camera {
-				t.Errorf("Camera = %q, want %q", got, tt.camera)
+			res, err := meta.Analyse(data, cfg, tt.known)
+			if err != nil {
+				t.Fatal(err)
 			}
-			var asked []string
-			for _, c := range res.Questions["Camera"].Choices {
-				asked = append(asked, c.Slug)
+			cam := ""
+			if n, ok := res.Notices["Camera"]; ok {
+				cam = n.Name + " / " + strings.Join(n.Have, ", ")
 			}
-			if strings.Join(asked, " ") != tt.ask {
-				t.Errorf("asks %q, want %q", asked, tt.ask)
+			if cam != tt.camera {
+				t.Errorf("camera notice %q, want %q", cam, tt.camera)
 			}
-			if tt.ask != "" && res.Questions["Camera"].Key != catalogue.CameraSpellingKey(tt.camera) {
-				t.Errorf("key %q", res.Questions["Camera"].Key)
+			if n := res.Notices["Lens"]; n.Name != tt.lens {
+				t.Errorf("lens notice %q, want %q", n.Name, tt.lens)
+			}
+			for k, v := range plain.Fields {
+				if res.Fields[k] != v {
+					t.Errorf("%s = %q with a collection, %q without: a notice changed the photograph", k, res.Fields[k], v)
+				}
 			}
 		})
 	}
 
-	// Answered: the body named, and the lens then read on its mounts; or kept.
+	// identify_gear off: nothing is checked.
+	off := false
+	cfgOff := testConfig(t)
+	cfgOff.General.IdentifyGear = &off
 	data, err := os.ReadFile(filepath.Join("testdata", "camera-neighbour.jpg"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for answer, want := range map[string]string{"pentax-mv": "Pentax MV", "": "Pentax MV1"} {
-		known := catalogue.Known{
-			OwnsCamera: owning(map[string]string{"pentax-mv": "film"}),
-			Spelling: func(k string) (string, bool) {
-				return answer, k == catalogue.CameraSpellingKey("Pentax MV1")
-			},
-		}
-		res, err := meta.Analyse(data, cfg, known)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if res.Fields["Camera"] != want || res.Questions != nil {
-			t.Errorf("answered %q: camera %q, questions %v; want %q and none", answer, res.Fields["Camera"], res.Questions, want)
-		}
-	}
-
-	// The lens is read on the body the answer names, not the one written: a
-	// bare "28mm F2.8" is too many lenses on the MV1's K mount to ask about,
-	// and two on an A-mount body. (An answer can name any body: one given
-	// for this text before the collection changed, say.)
-	k := catalogue.Known{Spelling: func(key string) (string, bool) {
-		return "minolta-dynax-7000i", key == catalogue.CameraSpellingKey("Pentax MV1")
-	}}
-	res, err := meta.Analyse(data, cfg, k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var lenses []string
-	for _, c := range res.Questions["Lens"].Choices {
-		lenses = append(lenses, c.Slug)
-	}
-	if res.Fields["Camera"] != "Minolta Dynax 7000i" || strings.Join(lenses, " ") != "minolta-af-28mm-f28 sony-28mm-f28" {
-		t.Errorf("camera %q, lens asks %v: want the A-mount 28mm F2.8s", res.Fields["Camera"], lenses)
-	}
-
-	// identify_gear off: the camera is not checked either.
-	off := false
-	cfgOff := testConfig(t)
-	cfgOff.General.IdentifyGear = &off
-	if res, _ := meta.Analyse(data, cfgOff, catalogue.Known{OwnsCamera: owning(map[string]string{"pentax-mv": "film"})}); res.Questions != nil {
-		t.Errorf("identify_gear off still asks: %v", res.Questions)
-	}
-}
-
-// TestIdentifyGearSpellings is the typo fixture answered: a lens, which then
-// replaces the typo; "keep as written", which then asks nothing; and either
-// answer found again by the key the question carried.
-func TestIdentifyGearSpellings(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("testdata", "lens-typo.jpg"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := testConfig(t)
-	first, err := meta.Analyse(data, cfg, catalogue.Known{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := first.Questions["Lens"]
-	if q.Key == "" || len(q.Choices) == 0 {
-		t.Fatalf("no question to answer: %+v", q)
-	}
-	for _, tt := range []struct {
-		name, answer, lens string
-	}{
-		{"answered with a lens", q.Choices[0].Slug, "smc Pentax-M 28mm F2.8"},
-		{"kept as written", "", "smc Pentx-M 28mm F2.8"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			known := catalogue.Known{Spelling: func(k string) (string, bool) {
-				if k == q.Key {
-					return tt.answer, true
-				}
-				return "", false
-			}}
-			res, err := meta.Analyse(data, cfg, known)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if res.Fields["Lens"] != tt.lens || res.Questions != nil {
-				t.Errorf("lens %q, questions %v; want %q and none", res.Fields["Lens"], res.Questions, tt.lens)
-			}
-		})
+	k := catalogue.Known{OwnsCamera: bodies(map[string]string{"pentax-mv": "film"})}
+	if res, _ := meta.Analyse(data, cfgOff, k); res.Notices != nil {
+		t.Errorf("identify_gear off still notices: %v", res.Notices)
 	}
 }
 

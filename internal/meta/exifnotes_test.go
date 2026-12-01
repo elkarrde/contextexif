@@ -79,9 +79,9 @@ func TestFilterAndFilmName(t *testing.T) {
 	}
 }
 
-// TestRollCliPassthrough confirms exact-standard keys win over the ExifNotes
+// TestStandardPassthrough confirms exact-standard keys win over the ExifNotes
 // mapping and are left untouched.
-func TestRollCliPassthrough(t *testing.T) {
+func TestStandardPassthrough(t *testing.T) {
 	got := normalizeComments(map[string]string{
 		"Film":      "Kodak T-Max P3200",
 		"Developer": "Rodinal 1+50",

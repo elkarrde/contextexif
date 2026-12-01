@@ -64,8 +64,8 @@ func TestLoginOwnsLogout(t *testing.T) {
 	standIn(t, &n)
 	a := &Account{Dir: t.TempDir(), UserAgent: "contextexif/test"}
 
-	if a.LoggedIn() || a.Owns()("sony-dt-18-70mm-f35-56") {
-		t.Fatal("a fresh account owns nothing")
+	if a.LoggedIn() || a.Owns() != nil || a.OwnsCamera() != nil {
+		t.Fatal("a fresh account owns nothing, and says so with nil")
 	}
 	c, err := a.Login(context.Background(), "  "+goodKey+"\n") // pasted with whitespace
 	if err != nil {
@@ -129,23 +129,40 @@ func TestLoginOwnsLogout(t *testing.T) {
 		t.Error("Sync did not go online")
 	}
 
-	if err := a.Remember("minolta-dt-18-70mm-f35-56"); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.RememberCamera("pentax-mv1"); err != nil {
-		t.Fatal(err)
-	}
 	if removed, err := a.Logout(); err != nil || !removed {
 		t.Fatalf("Logout = %v, %v", removed, err)
 	}
-	if a.LoggedIn() || a.Owns()("sony-dt-18-70mm-f35-56") {
+	if a.LoggedIn() || a.Owns() != nil || a.OwnsCamera() != nil {
 		t.Error("logged out, the collection still counts")
 	}
-	if !a.Owns()("minolta-dt-18-70mm-f35-56") || !a.OwnsCamera()("pentax-mv1", "film") {
-		t.Error("logging out forgot the answers the photographer gave")
+}
+
+// 0.10.0's answer files are left alone and no longer count: what a photographer
+// once picked in the window is not their collection.
+func TestOldAnswersIgnored(t *testing.T) {
+	a := &Account{Dir: t.TempDir()}
+	old := map[string]string{
+		"lenses.json":    `{"owned":["minolta-dt-18-70mm-f35-56"],"cameras":["pentax-mv1"]}`,
+		"spellings.json": `{"means":{"minolat af 50mm f17@minolta-sony-a":"minolta-af-50mm-f17"}}`,
 	}
-	if a.OwnsCamera()("pentax-mv", "") {
-		t.Error("logged out, the collection's cameras still count")
+	for name, body := range old {
+		if err := os.WriteFile(filepath.Join(a.Dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeJSON(a.cachePath(), &Cache{Lenses: []myapi.Lens{}, Cameras: []myapi.Camera{}}); err != nil {
+		t.Fatal(err)
+	}
+	if a.Owns() != nil || a.OwnsCamera() != nil {
+		t.Error("an empty collection plus old answers should own nothing")
+	}
+	if _, err := a.Logout(); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range old {
+		if got, err := os.ReadFile(filepath.Join(a.Dir, name)); err != nil || string(got) != body {
+			t.Errorf("%s was touched: %q, %v", name, got, err)
+		}
 	}
 }
 
@@ -220,75 +237,5 @@ func TestLoginRefusals(t *testing.T) {
 	}
 	if _, err := a.Sync(context.Background()); !errors.Is(err, ErrNotLoggedIn) {
 		t.Errorf("Sync with no key: %v", err)
-	}
-}
-
-func TestRemember(t *testing.T) {
-	a := &Account{Dir: t.TempDir()}
-	for _, s := range []string{"b-lens", "a-lens", "b-lens", ""} {
-		if err := a.Remember(s); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ans, err := a.loadAnswers()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(ans.Owned, ",") != "a-lens,b-lens" {
-		t.Errorf("answers = %v, want each once, sorted", ans.Owned)
-	}
-	for _, s := range []string{"z-body", "y-body", "z-body", ""} {
-		if err := a.RememberCamera(s); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if ans, _ = a.loadAnswers(); strings.Join(ans.Cameras, ",") != "y-body,z-body" || len(ans.Owned) != 2 {
-		t.Errorf("answers = %+v, want the cameras beside the lenses, each once, sorted", ans)
-	}
-	if !a.OwnsCamera()("y-body", "film") || a.Owns()("y-body") {
-		t.Error("a camera answer should count as a body, not a lens")
-	}
-	if st := a.State(); st.Answers != 2 || st.CameraAnswers != 2 || st.LoggedIn {
-		t.Errorf("state = %+v", st)
-	}
-	info, err := os.Stat(filepath.Join(a.Dir, "lenses.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		t.Errorf("lenses.json is %v, want owner-only", info.Mode().Perm())
-	}
-}
-
-func TestSpellings(t *testing.T) {
-	a := &Account{Dir: t.TempDir()}
-	if _, ok := a.Spelling()("minolat af 50mm f17@minolta-sony-a"); ok {
-		t.Fatal("a fresh account knows a spelling")
-	}
-	for _, kv := range [][2]string{
-		{"minolat af 50mm f17@minolta-sony-a", "minolta-af-50mm-f14"},
-		{"minolat af 50mm f17@minolta-sony-a", "minolta-af-50mm-f17"}, // changed their mind
-		{"photoline af wide ii 24mm f28@pentax-k", ""},                // keep as written
-		{"", "ignored"},
-	} {
-		if err := a.RememberSpelling(kv[0], kv[1]); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sp := a.Spelling()
-	if slug, ok := sp("minolat af 50mm f17@minolta-sony-a"); !ok || slug != "minolta-af-50mm-f17" {
-		t.Errorf("the later answer should win: %q, %v", slug, ok)
-	}
-	if slug, ok := sp("photoline af wide ii 24mm f28@pentax-k"); !ok || slug != "" {
-		t.Errorf("keep as written: %q, %v", slug, ok)
-	}
-	if st := a.State(); st.Spellings != 2 {
-		t.Errorf("state = %+v, want 2 spellings", st)
-	}
-	if _, err := a.Logout(); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := a.Spelling()("photoline af wide ii 24mm f28@pentax-k"); !ok {
-		t.Error("logging out forgot what the photographer said their names mean")
 	}
 }

@@ -114,6 +114,8 @@ const (
 
 	ssLeft        = 0x0000 // left-aligned static text
 	ssCenterImage = 0x0200 // vertically centre the (single-line) static text
+	ssNotify      = 0x0100 // a static that hears the mouse, so a tooltip can
+	ssEndEllipsis = 0x4000 // cut too-long text with "…" at the end
 
 	wmCreate        = 0x0001
 	wmDestroy       = 0x0002
@@ -211,10 +213,6 @@ const (
 	idCheckBase = 2000
 	idEditBase  = 3000
 
-	// idRadioBase+i*radioStride+j is the i-th line's j-th choice.
-	idRadioBase = 4000
-	radioStride = 16
-
 	// The iso3200.net dialog's controls. idOK and idCancel are the ids
 	// IsDialogMessage sends for Enter and Esc, which is what makes the dialog
 	// answer them without a dialog template.
@@ -235,8 +233,6 @@ const (
 	wsExClientEdge    = 0x00000200
 	esPassword        = 0x0020
 	ssNoPrefix        = 0x0080
-	bsRadioButton     = 0x0004 // a radio the window checks itself (see onPick)
-	bstUnchecked      = 0
 	wmClose           = 0x0010
 	wmAccount         = 0x8001 // WM_APP+1: a dialog call finished off-thread
 	colorBtnFace      = 15

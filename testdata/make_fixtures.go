@@ -85,7 +85,7 @@ var fixtures = []struct {
 	// setComments replaces the Exif UserComment with a hand-authored Comments
 	// block. Some fields of the format are never written by a camera and only
 	// by a tagging tool — a lab's name, a place name, a filter stack, the
-	// roll-CLI key vocabulary itself, which no tool writes yet because roll CLI
+	// Metadata Standard key vocabulary itself, which no tool writes yet because Roll Data Manager
 	// does not exist. Waiting for a photograph to carry them means never
 	// testing them, so those fixtures carry a block written by hand. The
 	// photograph underneath is still real, and so is every other tag on it.
@@ -250,8 +250,8 @@ var fixtures = []struct {
 		keepMakerNote: true,
 		why: "an A-mount lens ID no evidence can settle: LensType 55 is the " +
 			"Sony DT 18-55mm SAM and the SAM II, same spec, which the " +
-			"catalogue flags needs_review with the SAM as its default — the " +
-			"one ambiguity the reader names rather than leaving blank",
+			"catalogue flags needs_review with the SAM as its default. The " +
+			"reader names neither: no lens line, since guessing is deciding",
 	},
 	{
 		src:           "PICT0836_Beercan.JPG",
@@ -296,8 +296,8 @@ var fixtures = []struct {
 			"Exposure: 1/60\n" +
 			"Aperture: ƒ/5.6\n" +
 			"EI: 1600\n",
-		why: "the roll CLI Metadata Standard vocabulary, written by hand " +
-			"because nothing writes it yet — roll CLI is the tool that will, " +
+		why: "the Metadata Standard vocabulary, written by hand because " +
+			"nothing writes it yet — Roll Data Manager is the tool that will, " +
 			"and until it exists this is the only way the *designed primary* " +
 			"source is exercised at all. Carries the four fields no camera " +
 			"records and no photograph in the library has: `Developed by` " +
@@ -311,8 +311,7 @@ var fixtures = []struct {
 		why: "a lens name a camera wrote in its own spelling (a G3's Panasonic " +
 			"MakerNote: \"LEICA DG SUMMILUX 25/F1.4\"), which the catalogue " +
 			"does not know as written but can suggest four close spellings " +
-			"for. It is the maker's name, not a typo, so nothing is asked: " +
-			"suggestions are for names a person wrote",
+			"for. It is the maker's name, and it stays exactly as written",
 	},
 	{
 		src:         "Scan-241229-0039 (M28) es.jpg",
@@ -322,8 +321,8 @@ var fixtures = []struct {
 		setComments: "Lens: smc Pentx-M 28mm F2.8\n",
 		why: "a typo in a lens name a person wrote, the way one reaches a file " +
 			"through a tagging tool: \"Pentx\". The catalogue knows no such " +
-			"lens but suggests the right one first, so the window asks, with " +
-			"Keep as written beside it — and remembers the answer for the text",
+			"lens, and the reader shows it as written: correcting it is Roll " +
+			"Data Manager's job",
 	},
 	{
 		src:         "Scan-241229-0039 (M28) es.jpg",
@@ -334,10 +333,9 @@ var fixtures = []struct {
 		why: "a camera a person wrote (the Comments block), naming a body " +
 			"the photographer doesn't own but a near neighbour of one they " +
 			"do: this frame is from the Pentax MV, and the MV1 is the MV's " +
-			"successor. With the MV in the collection the window asks which " +
-			"it was; without a collection, nothing changes. The lens is a " +
-			"bare spec, which is a different set of lenses on every mount: " +
-			"what proves the lens is read on the body the camera answer names",
+			"successor. With the MV in the collection the window notes that " +
+			"the MV1 isn't in it, naming the MV; the camera line stays as " +
+			"written either way",
 	},
 	{
 		src:     "Scan-241229-0039 (M28) es.jpg",

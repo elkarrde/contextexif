@@ -17,7 +17,7 @@ rough and exist only to say what is cheap and what is not.
 
 | Item | Size | Rationale lives in |
 | --- | --- | --- |
-| **Filter-colour emoji auto-detection.** Derive the filter line's emoji from the filter type (ND → ⚫, CPL, coloured filters) instead of a manual per-shoot default, following the ExifNotes filter-emoji vocabulary already documented in the roll CLI vault. | small | `docs/DESIGN.md` §"Notes on specific sections"; `config.default.toml` `[[section]]` filter block |
+| **Filter-colour emoji auto-detection.** Derive the filter line's emoji from the filter type (ND → ⚫, CPL, coloured filters) instead of a manual per-shoot default, following the ExifNotes filter-emoji vocabulary already documented in the Roll Data Manager vault. | small | `docs/DESIGN.md` §"Notes on specific sections"; `config.default.toml` `[[section]]` filter block |
 | **`@EI` suffix on the film line**, opt-in. Planned for v1, then dropped: real usage never doubles EI onto the film line because it is already on the exposure line. Opt-in only, so the default output does not change. | small | `docs/DESIGN.md` §"Notes on specific sections" + open question 2; `config.default.toml` film block |
 
 ## v2/v3 — per-copy separator choice
@@ -118,7 +118,7 @@ key.** Today an update is the user downloading the new zip and running its
 checks a manifest, verifies its ed25519 signature, downloads and unpacks the zip
 into its data folder, and runs the new exe's `-install -quiet` over the top.
 Ported here, nothing about the account changes: an update never uninstalls, and
-the key, the collection and the answers sit in `%APPDATA%\contextexif`, outside
+the key and the collection sit in `%APPDATA%\contextexif`, outside
 the install folder, so they carry over untouched. That is what lets the
 uninstaller's key question (0.10.0, `forgetKey`) be only "is this for good?".
 
@@ -267,30 +267,36 @@ adding another such maker is a two-line change.
 thing this app has always refused, the network. Neither is built here; kmd-exif
 (`../kmdexr`) built both first and is the reference for each.
 
+**Scope, decided 2026-12-01: ContextEXIF reads, it does not assign.** 0.10.0
+and the unreleased first cut of 0.11.0 had the window settle what a photograph
+left open — by the lenses the photographer owned, or by asking, with radio
+buttons, typo suggestions and "Keep as written", and remembering every answer.
+Neven: that is editing metadata, and other tools will do it — **Roll Data
+Manager** (the Metadata Standard's writer, until now "roll CLI") first. What
+stays here is reading what is inside, editing before copying, and a note when
+the file disagrees with the collection. Anything that picks between readings
+of a photograph, corrects a name, or remembers an answer belongs in those
+tools, not on this list.
+
 1. ~~**Lens IDs in the name index — offline.**~~ **Done in 0.10.0**, under
    `identify_gear` (on by default) rather than `canonical_names` as first
-   planned. The reader, the narrowing and the settling rule are in `STATUS.md`
-   §"Lens identification". The question this item left open — what one number
-   standing for several lenses renders — was answered twice: on 2026-11-29 the
-   catalogue's default was named when everything else was a flagged generation
-   of it; on 2026-11-30 Neven replaced that with the collection and a question,
-   and the default now only leads the list. The same rule covers vague names
-   ("18-70" on an A55), which this item had not imagined.
-2. ~~**Owned gear through `/my/api/` — network, and a key.**~~ **Done in 0.10.0
-   for lenses**: the iso3200.net… dialog (a key, Log in, Sync now, Log out —
-   kmd-exif's, ported), the collection and the window's answers on disk
-   (`internal/account`), and radio-button questions in the window for what
-   neither settles. Network only on Log in / Sync. The decisions it needed,
-   as taken: the app may go online, opt-in (2026-11-29); the key lives in an
-   owner-only file beside `config.toml` and gets there through a dialog of its
-   own, the way kmd-exif does it, since the settings editor is coming anyway
-   (2026-11-30); a question is radio buttons, not a dropdown; an answer is
-   remembered as a lens you own. What is left of it:
-   - ~~**Cameras.**~~ **Done in 0.11.0** (2026-12-01, from iso3200-geardb's
-     handoff): `/my/api/cameras/` is fetched with the lenses, and a camera a
-     person wrote that names a body they don't own but a near neighbour of one
-     they do is asked about (`catalogue.IdentifyCamera`; `docs/DESIGN.md`
-     §"Cameras"). Only ever asked, never settled.
+   planned. The reader and the narrowing are in `STATUS.md` §"Lens
+   identification". The question this item left open — what one number
+   standing for several lenses renders — was answered three times: on
+   2026-11-29 the catalogue's default was named; on 2026-11-30 the collection
+   or a question settled it; **since 2026-12-01 nothing does**: one lens left by
+   the evidence is named, several leave the number unread.
+2. ~~**Owned gear through `/my/api/` — network, and a key.**~~ **Done in 0.10.0**
+   (lenses) **and 0.11.0** (cameras): the iso3200.net… dialog (a key, Log in,
+   Sync now, Log out — kmd-exif's, ported) and the collection on disk
+   (`internal/account`). Network only on Log in / Sync. Since 0.11.0 the
+   collection is used for one thing: a note under the row of a camera or lens a
+   person wrote that the collection doesn't have, naming the near neighbours
+   owned (`catalogue.CheckCamera` / `CheckLens`; `docs/DESIGN.md` §"Collection
+   notes"). The decisions it needed, as taken: the app may go online, opt-in
+   (2026-11-29); the key lives in an owner-only file beside `config.toml` and
+   gets there through a dialog of its own, the way kmd-exif does it, since the
+   settings editor is coming anyway (2026-11-30). What is left of it:
    - **Mount packs** (Neven, 2026-11-29): at download or install, pick the
      mounts you shoot and fetch only their slice of the catalogue, so the data
      on disk is what you could use and the app connects only when it has to —
@@ -302,20 +308,22 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
      and `CONTEXTEXIF_SERVER` points it elsewhere.
    - ~~**The real server**~~ answered 0.10.0 on the Windows box (2026-12-01).
      The cameras route (0.11.0) is so far tested against the stand-ins only.
-3. **Typos back to the catalogue — a proposal for iso3200-geardb** (raised
-   2026-11-30). Since 0.10.0 a typo in a lens name is corrected once on this
-   computer: the window asks, and the answer is kept in `spellings.json` under
-   the name and the mount. The catalogue already has the place these belong —
+3. **Typos back to the catalogue — a proposal for iso3200-geardb, now Roll
+   Data Manager's** (raised 2026-11-30). 0.10.0 corrected a typo in a lens name
+   once on this computer, asking and keeping the answer in `spellings.json`;
+   0.11.0 stopped (the scope decision above), and the correcting moves to Roll
+   Data Manager, which can start from the `spellings.json` files 0.10.0 left
+   behind. The catalogue already has the place these belong —
    `NameAlias`, whose docstring is about "absorbing spellings found in the wild"
    one at a time, from real data — but its sources are `import`, `merge` and
    `manual`, and `/my/api/` is read-only. What it would take, in that repo: a
    write endpoint for *proposed* aliases (key, text, kind, the record chosen),
    a new source such as `reported`, and a review step in the Admin before one
    goes live, because an alias is global and one person's "Pentx" must not
-   rename a lens for everybody unchecked. Then this app sends its local
-   spellings, opt-in, over the key it already has — only the lens answers, never
-   "keep as written", which is about one person's files. Size: moderate, nearly
-   all of it on the geardb side, and the decision is the owner's there.
+   rename a lens for everybody unchecked. Then the writer sends its
+   corrections, opt-in — never "keep as written", which is about one person's
+   files. Size: moderate, nearly all of it on the geardb side, and the decision
+   is the owner's there.
 
    Aliases to add meanwhile, found 2026-11-30, for geardb:
    - **M.Zuiko primes.** A Micro Four Thirds body writes the M.Zuiko 45mm F1.8
@@ -330,17 +338,19 @@ thing this app has always refused, the network. Neither is built here; kmd-exif
      it — so either the bodies map lens IDs to names internally, or the E-1
      doesn't read everything the lens reports. A Panasonic L1 in the fixtures
      writes `OLYMPUS DIGITAL 12-60mm Lens` (`lens-makernote-string.jpg`). The
-     E-1's form needs no alias: it is a bare spec, which identification
-     already matches on the camera's mount — though there it asks between
-     "Zuiko Digital 7–14mm F4 ED" and "Zuiko Digital SHG 7–14mm F4 ED".
+     E-1's form needs no alias: it is a bare spec, which 0.10.0 matched on the
+     camera's mount — and then asked between "Zuiko Digital 7–14mm F4 ED" and
+     "Zuiko Digital SHG 7–14mm F4 ED".
      **Those are one lens catalogued twice** (Neven, 2026-11-30: there was only
      ever one 7-14mm, and it was always the SHG; the non-SHG ultra-wide is the
      9-18mm F4-5.6, a different lens). To fix in geardb: merge the non-SHG
      record into `olympus-zuiko-digital-shg-714mm-f4-ed`, leaving the dead name
-     as a `merge` alias. Once merged, the E-1's string settles without asking.
+     as a `merge` alias.
 
    Camera names that find no body, found 2026-12-01 while building the camera
-   check, for geardb (Neven confirmed the XD):
+   check, for geardb (Neven confirmed the XD) — they matter to the collection
+   notes too, since a name that resolves to no body gets a note only when a
+   close spelling is owned:
    - **`Minolta 7000`** resolves to nothing; the record is "Minolta 7000 AF"
      (`minolta-7000-af`). "7000" is how the body is usually written.
    - **`Minolta 7000i`** resolves to nothing; the record is "Minolta Dynax
@@ -363,7 +373,7 @@ question.
 
 ## Cross-repo — the shared metadata format
 
-contextexif is the **reader** half of a format whose writer, the roll CLI, does
+contextexif is the **reader** half of a format whose writer, Roll Data Manager, does
 not exist yet. Two things are outstanding, and neither is tracked anywhere but
 here:
 
@@ -372,7 +382,7 @@ here:
   need adding upstream so a future writer emits them and read/write stay in
   sync. Flagged in `config.default.toml` (header) and `docs/DESIGN.md` §"Notes on
   specific sections" + open question 1.
-- **roll CLI itself.** Out of scope for this repo, but it is the reason the key
+- **Roll Data Manager itself.** Out of scope for this repo, but it is the reason the key
   vocabulary here is constrained: do not invent a second format
   (`CLAUDE.md` §"The shared-format constraint").
 
@@ -398,8 +408,8 @@ here:
 
 **Decided 2026-08-27: the fields no camera writes get hand-authored test data
 rather than a wait for the right photograph.** A lab's name, a place name, a
-filter stack and the roll-CLI key vocabulary itself are written by a tagging
-tool, not by a camera — and roll CLI, the tool that will write the last of
+filter stack and the Metadata Standard key vocabulary itself are written by a tagging
+tool, not by a camera — and Roll Data Manager, the tool that will write the last of
 them, does not exist. `make_fixtures.go` grew a `setComments` field for that:
 the photograph underneath a fixture is still real, and so is every other tag on
 it, but its Comments block is written by hand. `roll-standard-vocabulary.jpg`
@@ -434,7 +444,7 @@ naming the branch it covers:
 5. **A file with no Make/Model but an ImageDescription** — the layer-3 last
    resort, which exists only to avoid an empty camera line and is entirely
    untested.
-6. ~~**A roll-CLI-vocabulary Comments block**~~ **Done** (2026-08-27,
+6. ~~**A Metadata-Standard-vocabulary Comments block**~~ **Done** (2026-08-27,
    hand-authored): `roll-standard-vocabulary.jpg` carries the standard keys
    verbatim — the designed primary source, exercised for the first time. It
    also surfaced that `Push/Pull` was read and thrown away — **fixed in 0.5.0**,

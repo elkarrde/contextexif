@@ -59,28 +59,23 @@ func Resolve(data []byte, cfg contextexif.Config) (map[string]string, error) {
 }
 
 // Result is a photograph read in full: the field map Resolve returns, and the
-// questions the window should ask — a field the catalogue could narrow to a few
-// lenses or bodies but not to one, keyed by field name ("Lens", "Camera"). A field with a question
-// keeps the file's own value until the photographer picks.
+// notices beside it — a camera or lens a person wrote that the photographer's
+// collection doesn't have, keyed by field name ("Camera", "Lens"). A notice is
+// for the window to show, never to copy, and changes no field.
 type Result struct {
-	Fields    map[string]string
-	Questions map[string]Question
+	Fields  map[string]string
+	Notices map[string]catalogue.Notice
 }
 
-// Question is what the window asks about one field: the lenses it could be,
-// and, for a written name, the spelling key the answer is remembered under
-// ("" for a lens ID — see catalogue.Identified.Key).
-type Question struct {
-	Choices []catalogue.Choice
-	Key     string
-}
-
-// Analyse is Resolve, plus what identify_gear makes of a lens the file leaves
-// open: settled by the photograph's own evidence, by what known says about the
-// photographer (the lenses they own, what they said a written name means), or
-// else asked (see identifyLens) — and of a camera a person wrote that names a
-// body they don't own but a near neighbour of one they do, which is only ever
-// asked (catalogue.IdentifyCamera).
+// Analyse is Resolve, plus what identify_gear adds: the lens behind an A-mount
+// lens ID, when the photograph's own evidence leaves one (catalogue.IdentifyByID),
+// and, given a collection in known, a notice for a camera or lens a person wrote
+// that the collection doesn't have (catalogue.CheckCamera, CheckLens).
+//
+// Nothing here decides between readings of a photograph, or corrects one: a
+// lens ID that fits several lenses stays as the camera wrote it, and a name
+// that doesn't match the collection stays as written, with the notice beside
+// it. Assigning metadata is Roll Data Manager's job (decided 2026-12-01).
 func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Result, error) {
 	fields := map[string]string{}
 	result := &Result{Fields: fields}
@@ -99,7 +94,7 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 
 	// Layer 1b: the EXIF Comments block, filling only fields XMP did not supply.
 	// normalizeComments maps the ExifNotes vocabulary onto canonical keys and
-	// cleans value artifacts; roll-CLI-standard keys pass through unchanged.
+	// cleans value artifacts; Metadata Standard keys pass through unchanged.
 	if d != nil {
 		for k, v := range normalizeComments(ParseCommentsBlock(commentsText(d))) {
 			setIfEmpty(fields, k, v)
@@ -114,7 +109,8 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 	// the XMP or the Comments block — or when the photograph is a film frame,
 	// since the Make and Model on a scan were set by hand (ExifNotes writes
 	// the body there and nowhere else). A digital camera's own Make and Model
-	// are the maker's spelling and are never questioned.
+	// are the maker's record of itself: a body you don't own is no mistake in
+	// the file, so it gets no notice.
 	film := filmFrame(fields)
 	humanCamera := fields["Camera"] != "" || film
 	if cfg.General.EnableExifFallback && d != nil {
@@ -126,7 +122,7 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 	}
 
 	// The lens and camera as the photograph has them, before any respelling:
-	// identification reads what was written, not the catalogue's version of it.
+	// the checks read what was written, not the catalogue's version of it.
 	rawLens, rawCamera := fields["Lens"], fields["Camera"]
 
 	// Off by default: the catalogue's spelling, for names landing on one record.
@@ -134,34 +130,28 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 		catalogue.Canonicalise(fields)
 	}
 
-	// On by default: a lens the file leaves open, identified.
+	// On by default: the lens behind a lens ID, and the collection notices.
 	if cfg.General.IdentifiesGear() {
-		var e *catalogue.LensEvidence
 		if !humanLens && cfg.General.EnableExifFallback {
-			if ev, ok := lensEvidence(d, payload); ok {
-				e = &ev
+			if e, ok := lensEvidence(d, payload); ok {
+				if id := catalogue.IdentifyByID(e, cameraLens); id.Settled() {
+					fields["Lens"] = id.Name
+				}
 			}
 		}
-		// The camera first: an answer given before names the body, and the
-		// lens is then read on that body's mounts.
-		camera := rawCamera
-		if humanCamera && rawCamera != "" {
+		if humanCamera {
 			medium := ""
 			if film {
 				medium = "film"
 			}
-			switch id := catalogue.IdentifyCamera(rawCamera, medium, known); {
-			case id.Settled():
-				fields["Camera"], camera = id.Name, id.Name
-			case len(id.Choices) > 0:
-				result.ask("Camera", id)
+			if n, ok := catalogue.CheckCamera(rawCamera, medium, known); ok {
+				result.notice("Camera", n)
 			}
 		}
-		switch id := identifyLens(e, cameraLens, rawLens, humanLens, camera, known); {
-		case id.Settled():
-			fields["Lens"] = id.Name
-		case len(id.Choices) > 0:
-			result.ask("Lens", id)
+		if humanLens {
+			if n, ok := catalogue.CheckLens(rawLens, rawCamera, known); ok {
+				result.notice("Lens", n)
+			}
 		}
 	}
 
@@ -174,12 +164,12 @@ func Analyse(data []byte, cfg contextexif.Config, known catalogue.Known) (*Resul
 	return result, nil
 }
 
-// ask records a question about field.
-func (r *Result) ask(field string, id catalogue.Identified) {
-	if r.Questions == nil {
-		r.Questions = map[string]Question{}
+// notice records a notice about field.
+func (r *Result) notice(field string, n catalogue.Notice) {
+	if r.Notices == nil {
+		r.Notices = map[string]catalogue.Notice{}
 	}
-	r.Questions[field] = Question{Choices: id.Choices, Key: id.Key}
+	r.Notices[field] = n
 }
 
 // filmFields are the fields only a film frame has: no digital camera writes a
@@ -197,28 +187,6 @@ func filmFrame(fields map[string]string) bool {
 		}
 	}
 	return false
-}
-
-// identifyLens asks the catalogue about the lens, in order of how much the
-// photograph says:
-//
-//  1. an A-mount lens ID (e non-nil: only when no person wrote a lens), checked
-//     against the camera's own lens string if it wrote one;
-//  2. failing that, the lens name as written — by a person or the camera — when
-//     the photographer has said what it means, when it fits several catalogue
-//     lenses, is a bare spec ("18-70"), or is a typo the catalogue can suggest
-//     spellings for.
-//
-// A person's lens is never replaced by a number, but a vague one may be
-// replaced by the one lens the photographer's collection confirms: that was the
-// point of asking for it (2026-11-30).
-func identifyLens(e *catalogue.LensEvidence, cameraLens, rawLens string, byPerson bool, rawCamera string, known catalogue.Known) catalogue.Identified {
-	if e != nil {
-		if id := catalogue.IdentifyByID(*e, cameraLens, known.Owns); id.Settled() || len(id.Choices) > 0 {
-			return id
-		}
-	}
-	return catalogue.IdentifyName(rawLens, rawCamera, byPerson, known)
 }
 
 // resolveAttribution fills Artist and Copyright for the © line. Both come from

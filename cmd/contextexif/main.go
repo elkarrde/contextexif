@@ -22,7 +22,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 
 	"codeberg.org/elkarrde/contextexif"
@@ -118,19 +117,16 @@ func run(path string) error {
 	nameTheOwner(&cfg.Attribution)
 
 	acct := theAccount()
-	var picks map[string]pick // what each choice on screen does when picked
 	read := func() ([]ui.Line, error) {
 		var known catalogue.Known
 		if acct != nil {
-			known = catalogue.Known{Owns: acct.Owns(), OwnsCamera: acct.OwnsCamera(), Spelling: acct.Spelling()}
+			known = catalogue.Known{Owns: acct.Owns(), OwnsCamera: acct.OwnsCamera()}
 		}
 		res, err := meta.Analyse(data, cfg, known)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
-		lines, p := presentable(cfg, res)
-		picks = p
-		return lines, nil
+		return presentable(cfg, res), nil
 	}
 	lines, err := read()
 	if err != nil {
@@ -145,7 +141,6 @@ func run(path string) error {
 		Settings:   func() error { return openSettings(cfg) },
 	}
 	if acct != nil {
-		req.Picked = func(key string) error { return picks[key].remember(acct) }
 		req.Account = accountUI(acct, func() []ui.Line {
 			if l, err := read(); err == nil {
 				return l
@@ -184,14 +179,9 @@ func nameTheOwner(a *contextexif.Attribution) {
 // are deliberately separate — render knows about sections, ui knows about rows,
 // and neither imports the other — so this is where one becomes the other.
 //
-// A field the catalogue could not settle becomes radio buttons under the row
-// of the section that shows it. Each choice carries the whole row as it would
-// read with that lens, rendered here, so the window only swaps text and never
-// needs to know what a section or a joiner is. A question about a written name
-// also offers "Keep as written", since leaving the photographer's text alone is
-// an answer too. What a pick means to remember is returned beside the rows,
-// under the choice's Key, which is all the window hands back.
-func presentable(cfg contextexif.Config, res *meta.Result) ([]ui.Line, map[string]pick) {
+// A notice about a field goes under the row of the section that shows it, as a
+// note: shown, never copied, and changing nothing in the row.
+func presentable(cfg contextexif.Config, res *meta.Result) []ui.Line {
 	lines := render.Lines(cfg, res.Fields)
 	out := make([]ui.Line, 0, len(lines))
 	for _, l := range lines {
@@ -199,89 +189,35 @@ func presentable(cfg contextexif.Config, res *meta.Result) ([]ui.Line, map[strin
 			Text: l.Text, Checked: l.Checked, Unset: l.Unset, Tooltip: l.Label,
 		})
 	}
-	picks := map[string]pick{}
-	for _, field := range askedFields(res.Questions) {
-		q := res.Questions[field]
-		i := sectionShowing(cfg, lines, field)
-		if i < 0 || len(out[i].Choices) > 0 {
-			// No section renders this field, or its row already asks about
-			// another (a config showing camera and lens on one line): one
-			// question to a row, the camera's first, since the lens is read on
-			// the body's mounts.
+	for _, field := range []string{"Camera", "Lens"} {
+		n, ok := res.Notices[field]
+		if !ok {
 			continue
 		}
-		for j, c := range q.Choices {
-			alt := make(map[string]string, len(res.Fields))
-			for k, v := range res.Fields {
-				alt[k] = v
-			}
-			alt[field] = c.Name
-			for _, l := range render.Lines(cfg, alt) {
-				if l.Key == lines[i].Key {
-					key := fmt.Sprintf("%s/%d", field, j)
-					out[i].Choices = append(out[i].Choices, ui.Choice{Label: c.Name, Text: l.Text, Key: key})
-					picks[key] = pick{slug: c.Slug, spelling: q.Key, camera: field == "Camera"}
-				}
-			}
-		}
-		if q.Key != "" && res.Fields[field] != "" && !lines[i].Unset {
-			key := field + "/keep"
-			out[i].Choices = append(out[i].Choices, ui.Choice{
-				Label: "Keep as written: " + res.Fields[field], Text: lines[i].Text, Key: key,
-			})
-			picks[key] = pick{spelling: q.Key, keep: true}
+		if i := sectionShowing(cfg, lines, field); i >= 0 {
+			out[i].Notes = append(out[i].Notes, noteFor(field, n))
 		}
 	}
-	return out, picks
-}
-
-// askedFields is the fields with a question, in the order they are put to a
-// row: Camera, then Lens, then any other by name.
-func askedFields(qs map[string]meta.Question) []string {
-	rank := map[string]int{"Camera": 0, "Lens": 1}
-	out := make([]string, 0, len(qs))
-	for f := range qs {
-		out = append(out, f)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		ri, oki := rank[out[i]]
-		rj, okj := rank[out[j]]
-		if oki != okj {
-			return oki
-		}
-		if oki {
-			return ri < rj
-		}
-		return out[i] < out[j]
-	})
 	return out
 }
 
-// pick is what one choice in the window means to remember.
-type pick struct {
-	slug     string // the lens or body picked, remembered as one the photographer owns
-	spelling string // the written name's spelling key, if the question was about one
-	keep     bool   // "keep as written": the name means what it says
-	camera   bool   // slug is a body, not a lens
-}
-
-// remember records a pick: the lens or body as owned, and what the written name
-// means. The zero pick — a key this reading doesn't have — remembers nothing.
-func (p pick) remember(a *account.Account) error {
-	if p.keep {
-		return a.RememberSpelling(p.spelling, "")
+// noteFor words a notice. The row above it already names the gear as the file
+// has it, so the note says "this camera" rather than repeating the name — and
+// it reads the same whether or not the catalogue could place the name.
+func noteFor(field string, n catalogue.Notice) ui.Note {
+	what := "This lens"
+	if field == "Camera" {
+		what = "This camera"
 	}
-	if p.slug == "" {
-		return nil
+	text := "⚠ " + what + " isn't in your iso3200.net collection"
+	if len(n.Have) > 0 {
+		text += " (closest there: " + strings.Join(n.Have, ", ") + ")"
 	}
-	own := a.Remember
-	if p.camera {
-		own = a.RememberCamera
-	}
-	if err := own(p.slug); err != nil {
-		return err
-	}
-	return a.RememberSpelling(p.spelling, p.slug)
+	text += ". Roll Data Manager can correct the file."
+	tip := "ContextEXIF shows what the photograph says and copies it; it doesn't change it. " +
+		"If the photograph is wrong, correct it with Roll Data Manager. If your collection is, " +
+		"add the gear on iso3200.net and press Sync in the iso3200.net… dialog."
+	return ui.Note{Text: text, Tooltip: tip}
 }
 
 // sectionShowing is the index of the line whose section renders field, or -1.
@@ -446,8 +382,7 @@ on iso3200.net until you revoke it there.)`
 // is nothing to ask. Otherwise ask decides — yes keeps it for a reinstall — and
 // a quiet uninstall, which may ask nothing, removes it: a credential left
 // behind by an uninstall nobody watched is the worse mistake. Removing is
-// Logout, so the photographer's own answers and spellings stay with the
-// settings either way. note is a paragraph for the closing message.
+// Logout, so 0.10.0's answer files, if any, stay with the settings either way. note is a paragraph for the closing message.
 func forgetKey(a *account.Account, quiet bool, ask func(string) bool) (note string, err error) {
 	if a == nil || !a.LoggedIn() {
 		return "", nil
