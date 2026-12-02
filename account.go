@@ -22,13 +22,15 @@ import (
 // Generic account names are the failure case: plenty of machines are logged in
 // as "User", "Administrator" or "Owner", and "© 2016 User" is worse than an
 // honest placeholder. Those are filtered out and PlaceholderArtist stands in,
-// which reads as "change me" — which is the truth. When the iso3200.net
-// database is wired in there will be a real name to use instead, and this
-// becomes the last resort rather than the second one.
+// which reads as "change me" — which is the truth. Since 0.12.0 the iso3200.net
+// display name, when the photographer is logged in and has set one, comes
+// before the OS account (cmd's nameTheOwner), so this is the last resort.
 
 // PlaceholderArtist is the © line's artist when neither the file, the config,
-// nor a usable OS account name supplies one.
-const PlaceholderArtist = "ContextEXIF User"
+// the iso3200.net account nor a usable OS account name supplies one. Visibly a
+// placeholder, email and all, at a reserved domain (RFC 2606) that reaches
+// nobody.
+const PlaceholderArtist = "Default User <default_user@example.com>"
 
 // genericAccountNames are login names that name a machine's role, not a person.
 // Compared after normalising (lowercase, non-letters removed), so "Default
@@ -49,7 +51,7 @@ var genericAccountNames = map[string]bool{
 }
 
 // AccountArtist returns the name to attribute photographs to when the config
-// leaves default_artist empty: the OS account's display name ("Neven Falica"),
+// leaves default_artist empty: the OS account's display name ("Ana Horvat"),
 // falling back to its login name, falling back to PlaceholderArtist when the
 // account is nameless or named after nobody in particular.
 func AccountArtist() string {
@@ -67,7 +69,7 @@ func AccountArtist() string {
 }
 
 // loginName strips the domain or machine qualifier Windows puts on a username
-// ("LAPTOP\neven", "CORP\\neven" -> "neven"). Unix usernames pass through.
+// ("LAPTOP\ahorvat", "CORP\\ahorvat" -> "ahorvat"). Unix usernames pass through.
 func loginName(username string) string {
 	if i := strings.LastIndexAny(username, `\/`); i >= 0 {
 		username = username[i+1:]

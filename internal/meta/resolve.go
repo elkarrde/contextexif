@@ -226,8 +226,8 @@ func appliesTo(a contextexif.Attribution, fileArtist string) bool {
 }
 
 // samePerson compares two attribution strings by their name, ignoring case and
-// any "<email>" trailer — the same human writes "Neven Falica", "neven falica"
-// and "Neven Falica <nfalica@gmail.com>" across a library tagged over years by
+// any "<email>" trailer — the same human writes "Ana Horvat", "ana horvat"
+// and "Ana Horvat <ana@example.com>" across a library tagged over years by
 // different tools.
 func samePerson(a, b string) bool {
 	return personName(a) == personName(b) && personName(a) != ""
@@ -296,7 +296,7 @@ func yearFromDateTime(v string) string {
 	return year
 }
 
-// withYear prefixes the year to the artist ("2016 Neven Falica"), keeping
+// withYear prefixes the year to the artist ("2016 Default User"), keeping
 // whichever half is present when the other is empty.
 func withYear(year, artist string) string {
 	switch {

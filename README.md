@@ -16,7 +16,7 @@ boxes only shape what lands on the clipboard — they do not touch the JPEG.
 🔬: Plustek OpticFilm 8100
 🌐: Verona, Italy
 🎬: 1/125 · ƒ/7.1 · ISO 1600
-© 2016 Neven Falica · All rights reserved
+© 2016 Default User · All rights reserved
 ```
 
 ## How it works
@@ -192,10 +192,14 @@ does not belong on another photographer's frame, and that outranks
 `override_exif`. Leave `owner` empty to skip the question entirely.
 
 Nothing personal ships in the embedded config: `default_artist` and `owner` are
-both empty there, and when both are, contextexif fills them from your Windows
-account's own name at run time (falling back to `ContextEXIF User` when the
-account is called something like `Administrator`). Put your name in
-`config.toml` to say it outright — a configured name always wins.
+both empty there, and when both are, contextexif fills them at run time: from
+the display name you set on iso3200.net if you are logged in, else from your
+Windows account's own name, falling back to `Default User
+<default_user@example.com>` when the account is called something like
+`Administrator`. Put your name in `config.toml` to say it outright — a
+configured name always wins. (A `config.toml` made by the Settings button of
+0.6.x still holds the name that version shipped with; edit it, or delete it and
+press Settings again.)
 
 ## Build
 

@@ -35,7 +35,7 @@ func standIn(t *testing.T, requests *int) *httptest.Server {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/my/api/me/":
-			w.Write([]byte(`{"username":"tester","display_name":"Tester","token":"contextexif on the test box"}`))
+			w.Write([]byte(`{"username":"tester","display_name":"Test Person","token":"contextexif on the test box"}`))
 		case "/my/api/cameras/":
 			w.Write([]byte(`{"count":4,"cameras":[
 				{"id":146,"camera":"pentax-mv","name":"Pentax MV","mounts":["pentax-k"],"medium":"film","status":"available","held":true},
@@ -64,14 +64,14 @@ func TestLoginOwnsLogout(t *testing.T) {
 	standIn(t, &n)
 	a := &Account{Dir: t.TempDir(), UserAgent: "contextexif/test"}
 
-	if a.LoggedIn() || a.Owns() != nil || a.OwnsCamera() != nil {
-		t.Fatal("a fresh account owns nothing, and says so with nil")
+	if a.LoggedIn() || a.Owns() != nil || a.OwnsCamera() != nil || a.DisplayName() != "" {
+		t.Fatal("a fresh account owns nothing and names nobody")
 	}
 	c, err := a.Login(context.Background(), "  "+goodKey+"\n") // pasted with whitespace
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.User != "Tester" || len(c.Lenses) != 3 {
+	if c.User != "Test Person" || c.Username != "tester" || len(c.Lenses) != 3 {
 		t.Errorf("cache = %+v", c)
 	}
 	if !a.LoggedIn() {
@@ -88,7 +88,7 @@ func TestLoginOwnsLogout(t *testing.T) {
 			t.Errorf("Owns(%s) = %v, want %v", slug, !want, want)
 		}
 	}
-	if s := a.State(); !s.LoggedIn || s.Lenses != 3 || s.Had != 2 || s.User != "Tester" ||
+	if s := a.State(); !s.LoggedIn || s.Lenses != 3 || s.Had != 2 || s.User != "Test Person" ||
 		s.Cameras != 4 || s.CamerasHad != 3 || s.NoCameras {
 		t.Errorf("state = %+v", s)
 	}
@@ -129,10 +129,13 @@ func TestLoginOwnsLogout(t *testing.T) {
 		t.Error("Sync did not go online")
 	}
 
+	if got := a.DisplayName(); got != "Test Person" {
+		t.Errorf("DisplayName = %q", got)
+	}
 	if removed, err := a.Logout(); err != nil || !removed {
 		t.Fatalf("Logout = %v, %v", removed, err)
 	}
-	if a.LoggedIn() || a.Owns() != nil || a.OwnsCamera() != nil {
+	if a.LoggedIn() || a.Owns() != nil || a.OwnsCamera() != nil || a.DisplayName() != "" {
 		t.Error("logged out, the collection still counts")
 	}
 }
@@ -237,5 +240,32 @@ func TestLoginRefusals(t *testing.T) {
 	}
 	if _, err := a.Sync(context.Background()); !errors.Is(err, ErrNotLoggedIn) {
 		t.Errorf("Sync with no key: %v", err)
+	}
+}
+
+// DisplayName names the photographer only when they set a name: the server
+// sends the username when they haven't, and a copy from before 0.12.0 kept no
+// username to tell the two apart.
+func TestDisplayName(t *testing.T) {
+	for _, c := range []struct {
+		why  string
+		c    Cache
+		want string
+	}{
+		{"a name they set", Cache{User: " Ana Horvat ", Username: "ahorvat"}, "Ana Horvat"},
+		{"none set: the server's fallback to the username", Cache{User: "ahorvat", Username: "ahorvat"}, ""},
+		{"the fallback differs only in case", Cache{User: "AHorvat", Username: "ahorvat"}, ""},
+		{"a copy from before 0.12.0", Cache{User: "Ana Horvat"}, ""},
+	} {
+		a := &Account{Dir: t.TempDir()}
+		if err := myapi.SaveKey(a.keyPath(), goodKey); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeJSON(a.cachePath(), &c.c); err != nil {
+			t.Fatal(err)
+		}
+		if got := a.DisplayName(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.why, got, c.want)
+		}
 	}
 }

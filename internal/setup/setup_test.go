@@ -48,7 +48,7 @@ func TestArpValuesCarryWhatWindowsNeeds(t *testing.T) {
 	}
 }
 
-// The install path routinely contains a space ("C:\Users\Neven Falica\..."), so
+// The install path routinely contains a space ("C:\Users\Default User\..."), so
 // an unquoted UninstallString would reach cmd as two arguments and uninstall
 // nothing. This is the same trap OpenInEditor hit with the settings path.
 func TestUninstallCommandsQuoteThePath(t *testing.T) {

@@ -25,7 +25,7 @@
 🔭: Sigma 50-200mm F4-5.6 DC OIS HSM
 🎬: 180mm · 1/90 · F11 · ISO 125
 
-Copyright by Neven Falica <nfalica@gmail.com>. Do not use without permission.
+Copyright by Default User <default_user@example.com>. Do not use without permission.
 
 ---
 

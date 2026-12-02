@@ -9,6 +9,8 @@ package main
 import (
 	"runtime"
 	"testing"
+
+	"codeberg.org/elkarrde/contextexif"
 )
 
 // TestCanonicalFlag confirms every accepted flag style — GNU "--", short "-",
@@ -55,5 +57,27 @@ func TestFlagPrefix(t *testing.T) {
 	}
 	if got := flagPrefix(); got != want {
 		t.Errorf("flagPrefix() on %s = %q, want %q", runtime.GOOS, got, want)
+	}
+}
+
+// nameTheOwner's order: the config, then the iso3200.net name, then the OS
+// account — and the owner always travels with an artist it filled in.
+func TestNameTheOwner(t *testing.T) {
+	for _, c := range []struct {
+		why                 string
+		in                  contextexif.Attribution
+		iso3200             string
+		wantArtist, wantOwn string
+	}{
+		{"the config wins", contextexif.Attribution{DefaultArtist: "Set Here", Owner: "Set"}, "Ana Horvat", "Set Here", "Set"},
+		{"iso3200.net next", contextexif.Attribution{}, " Ana Horvat ", "Ana Horvat", "Ana Horvat"},
+		{"an owner already set stays", contextexif.Attribution{Owner: "Ana"}, "Ana Horvat", "Ana Horvat", "Ana"},
+		{"then the OS account", contextexif.Attribution{}, "  ", contextexif.AccountArtist(), contextexif.AccountArtist()},
+	} {
+		a := c.in
+		nameTheOwner(&a, c.iso3200)
+		if a.DefaultArtist != c.wantArtist || a.Owner != c.wantOwn {
+			t.Errorf("%s: artist %q owner %q, want %q / %q", c.why, a.DefaultArtist, a.Owner, c.wantArtist, c.wantOwn)
+		}
 	}
 }

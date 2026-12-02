@@ -194,10 +194,12 @@ label_prefix = { EI = "ISO " }
 # are empty. The editable window is where you strip these per-photo (e.g.
 # drop the email before pasting somewhere public) — nothing here is ever
 # written back to the file.
-# Leave default_artist empty and the app fills it at run time from the Windows
-# account's own display name, falling back to "ContextEXIF User" when
-# the account is called something like "User" or "Administrator" — a name that
-# belongs to nobody is worse on a copyright line than an obvious placeholder.
+# Leave default_artist empty and the app fills it at run time: from the display
+# name you set on iso3200.net, if you are logged in (the window's iso3200.net
+# button), else from the Windows account's own display name, falling back to
+# "Default User <default_user@example.com>" when the account is called
+# something like "User" or "Administrator" — a name that belongs to nobody is
+# worse on a copyright line than an obvious placeholder.
 # Set it here to say who you are outright; that always wins over the account.
 # (Nothing personal ships in this file: it is embedded in every copy of the
 # binary, and one photographer's name has no business in another's output.)
@@ -224,7 +226,7 @@ owner             = ""
 # can never blank a line that had something in it.
 override_exif     = false
 
-# The year prefixed to the artist: "© 2016 Neven Falica · All rights reserved".
+# The year prefixed to the artist: "© 2016 Default User · All rights reserved".
 #   "capture" (default) — the year of EXIF DateTimeOriginal. If that tag is
 #                         missing or unreadable there is simply no year: a wrong
 #                         year on a copyright line is worse than none.

@@ -64,12 +64,16 @@ func (a *Account) cachePath() string { return filepath.Join(a.Dir, "collection.j
 
 // Cache is the collection as last fetched.
 type Cache struct {
-	Note    string       `json:"note"`
-	Server  string       `json:"server"`
-	User    string       `json:"user"`  // the account's display name
-	Token   string       `json:"token"` // the key's name, as its owner gave it
-	Fetched time.Time    `json:"fetched"`
-	Lenses  []myapi.Lens `json:"lenses"`
+	Note   string `json:"note"`
+	Server string `json:"server"`
+	User   string `json:"user"` // the account's display name
+	// Username is the account's login name, kept (since 0.12.0) because the
+	// server sends it as the display name when none is set: a User equal to
+	// it names nobody on a © line. Empty in an older copy.
+	Username string       `json:"username,omitempty"`
+	Token    string       `json:"token"` // the key's name, as its owner gave it
+	Fetched  time.Time    `json:"fetched"`
+	Lenses   []myapi.Lens `json:"lenses"`
 	// Cameras is nil in a copy fetched before 0.11.0, which asked for lenses
 	// only: State says so, and the next Sync fills it.
 	Cameras []myapi.Camera `json:"cameras"`
@@ -107,6 +111,29 @@ func (a *Account) State() State {
 		s.Cameras, s.CamerasHad, s.NoCameras = len(c.Cameras), len(hadCameras(c)), c.Cameras == nil
 	}
 	return s
+}
+
+// DisplayName is the name the photographer goes by on iso3200.net, as of the
+// last fetch: "" when not logged in, when the copy on disk can't be read, or
+// when they haven't set one. The server answers an unset display name with the
+// username (iso3200-geardb's my_api.py), and a login handle is not a name for
+// a © line, so a display name equal to the username counts as unset — and so
+// does one from a copy fetched before 0.12.0, which didn't keep the username
+// to tell; the next Sync does. It names the photographer on the © line when
+// the config doesn't (cmd's nameTheOwner). Read from disk; never online.
+func (a *Account) DisplayName() string {
+	if !a.LoggedIn() {
+		return ""
+	}
+	c, err := a.Cache()
+	if err != nil || c == nil || c.Username == "" {
+		return ""
+	}
+	name := strings.TrimSpace(c.User)
+	if strings.EqualFold(name, strings.TrimSpace(c.Username)) {
+		return ""
+	}
+	return name
 }
 
 // LoggedIn reports whether a key is saved.
@@ -249,7 +276,7 @@ func (a *Account) fetch(ctx context.Context, srv, key string) (*Cache, error) {
 				if cameras == nil {
 					cameras = []myapi.Camera{} // fetched, and none: not a pre-0.11.0 copy
 				}
-				return &Cache{Server: srv, User: me.DisplayName, Token: me.Token,
+				return &Cache{Server: srv, User: me.DisplayName, Username: me.Username, Token: me.Token,
 					Fetched: time.Now().UTC(), Lenses: lenses, Cameras: cameras}, nil
 			}
 		}

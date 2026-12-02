@@ -24,6 +24,28 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-02
+
+### Changed
+
+- **The © line can name you as iso3200.net does.** When the settings file
+  doesn't name you, the name comes from the display name on your iso3200.net
+  profile if you are logged in, and only then from the Windows account. A
+  display name you haven't set reaches the app as your username, which is a
+  handle, not a name, so it is skipped. A collection fetched before 0.12.0 kept
+  no username to compare against, so press **Sync now** once. Logging in
+  through the dialog renames the line on the spot. The name only: the API
+  carries no email.
+- **The placeholder is `Default User <default_user@example.com>`** (was
+  `ContextEXIF User`), for when nothing else names anybody. `example.com` is a
+  reserved domain, so the address reaches nobody.
+- **No real person in the tests or the docs.** The fixture tests' identity and
+  every example are now `Default User`. Names still in `testdata/` are the
+  fixture photographs' own Artist tags. A `config.toml` that the Settings button
+  of 0.6.x created still holds the name that version shipped with. The app
+  never edits a settings file, so change it by hand, or delete it and press
+  Settings again.
+
 ## [0.11.0] — 2026-12-01
 
 ContextEXIF reads; it does not decide. 0.10.0 let the window settle what a
@@ -714,9 +736,9 @@ block changes for every photo with a readable capture date.
 ### Added
 
 - **A year on the attribution line, from EXIF `DateTimeOriginal`.** The `©` line
-  reads `© 2016 Neven Falica <nfalica@gmail.com> · All rights reserved` — the
+  reads `© 2016 Default User <default_user@example.com> · All rights reserved` — the
   year folded into the artist, the way a copyright line reads, rather than
-  joined as a third field (`© 2016 · Neven Falica · …`). Controlled by
+  joined as a third field (`© 2016 · Default User · …`). Controlled by
   `year` in `[attribution]`: `"capture"` (the new default) takes the year from
   `DateTimeOriginal`, `"current"` takes it from the clock — the right choice for
   a "© now, me" line on old scans — and `"none"` restores the pre-0.2.0 line.

@@ -17,9 +17,10 @@ func TestUsableName(t *testing.T) {
 		in   string
 		want string
 	}{
-		{"Neven Falica", "Neven Falica"},
-		{"  Neven   Falica ", "Neven Falica"}, // spacing normalised
-		{"neven", "neven"},                    // a login name is still a name
+		{"Ana Horvat", "Ana Horvat"},
+		{"  Ana   Horvat ", "Ana Horvat"}, // spacing normalised
+		{"ahorvat", "ahorvat"},            // a login name is still a name
+		{"Default User", ""},              // the placeholder's own name is generic
 		{"", ""},
 		{"   ", ""},
 		{"User", ""},
@@ -42,10 +43,10 @@ func TestUsableName(t *testing.T) {
 // TestLoginName covers the domain/machine qualifier Windows puts on a username.
 func TestLoginName(t *testing.T) {
 	tests := map[string]string{
-		`LAPTOP\neven`: "neven",
-		`CORP\neven`:   "neven",
-		"neven":        "neven",
-		"":             "",
+		`LAPTOP\ahorvat`: "ahorvat",
+		`CORP\ahorvat`:   "ahorvat",
+		"ahorvat":        "ahorvat",
+		"":               "",
 	}
 	for in, want := range tests {
 		if got := loginName(in); got != want {

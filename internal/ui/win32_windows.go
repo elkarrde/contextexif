@@ -430,7 +430,7 @@ func pickFile(title string) string {
 // opening it.
 func OpenInEditor(path, editor string) error {
 	// The path is quoted: it lands in %APPDATA%, which on a machine whose
-	// account name has a space in it ("C:\Users\Neven Falica\...") would
+	// account name has a space in it ("C:\Users\Default User\...") would
 	// otherwise reach the editor as two arguments and open neither.
 	args, err := windows.UTF16PtrFromString(`"` + path + `"`)
 	if err != nil {

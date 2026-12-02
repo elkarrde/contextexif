@@ -68,7 +68,8 @@ func accountUI(a *account.Account, reload func() []ui.Line) *ui.Account {
 // accountIntro is the dialog's text while logged out.
 const accountIntro = "Log in, and the window tells you when a photograph names a camera or lens you have " +
 	"never had: a scan tagged \"Pentax MV1\" when yours is an MV, say. It only tells you. Correcting the " +
-	"file is Roll Data Manager's job.\n\n" +
+	"file is Roll Data Manager's job. And the © line names you as your iso3200.net profile does, unless " +
+	"the Settings file names you itself.\n\n" +
 	"Make a key on iso3200.net's key page, copy it and paste it here. ContextEXIF keeps the key and a " +
 	"copy of your lenses and cameras on this computer, and goes online only when you log in or sync."
 

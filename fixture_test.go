@@ -49,10 +49,16 @@ var update = flag.Bool("update", false, "rewrite testdata/*.golden from the curr
 // themselves, exactly as a configured config.toml does, and the goldens stay
 // about the parse and the render rather than about who ran the suite.
 const (
-	testArtist    = "Neven Falica <nfalica@gmail.com>"
+	testArtist    = "Default User <default_user@example.com>"
 	testCopyright = "All rights reserved. Do not use without permission."
-	testOwner     = "Neven Falica"
+	testOwner     = "Default User"
 )
+
+// fixtureArtist is the photographer some fixture photographs name in their own
+// IFD0 Artist tag — real metadata, left as the camera or tagging tool wrote it.
+// Tests about "the owner's own photograph" set it as the owner; with testOwner
+// those frames are somebody else's, which the goldens show.
+const fixtureArtist = "Neven Falica"
 
 // testConfig is the embedded default plus that identity. Deliberately not
 // contextexif.Load(): Load would pick up a developer's own %APPDATA%/~/.config
@@ -96,10 +102,10 @@ func TestFixtures(t *testing.T) {
 				"© 2023 Neven Falica · All rights reserved", // IFD0 attribution, not the config default
 			},
 			absent: []string{
-				"🎞️",                // no film line
-				"🧪",                 // no developer line
-				"🔬",                 // no scanner line
-				"nfalica@gmail.com", // the config default artist must not win over IFD0
+				"🎞️",                       // no film line
+				"🧪",                        // no developer line
+				"🔬",                        // no scanner line
+				"default_user@example.com", // the config default artist must not win over IFD0
 			},
 		},
 		{
@@ -148,7 +154,7 @@ func TestFixtures(t *testing.T) {
 				"24mm",
 				"neven@falica.net", // a second real IFD0 Artist
 			},
-			absent: []string{"nfalica@gmail.com"},
+			absent: []string{"default_user@example.com"}, // somebody else's frame, with testOwner
 		},
 		{
 			// The ExifNotes Comments block as the only source: scan-xmp-full
@@ -195,8 +201,8 @@ func TestFixtures(t *testing.T) {
 			file: "other-owner.jpg",
 			want: []string{"© 2015 Vedran Falica"},
 			absent: []string{
-				"nfalica@gmail.com",   // the config artist must not appear
-				"All rights reserved", // nor the config copyright
+				"default_user@example.com", // the config artist must not appear
+				"All rights reserved",      // nor the config copyright
 			},
 		},
 		{
@@ -333,7 +339,7 @@ func TestFixtures(t *testing.T) {
 			// No EXIF also means no DateTimeOriginal, so the © line carries no
 			// year even though year = "capture" is the default.
 			file: "no-exif.jpg",
-			want: []string{"© Neven Falica"},
+			want: []string{"© Default User"},
 			absent: []string{
 				"📷", // nothing else has anything to say
 				"🎬",
@@ -439,6 +445,7 @@ func TestAttributionSettings(t *testing.T) {
 
 	t.Run("override_exif lets the config win over IFD0", func(t *testing.T) {
 		got := block(t, "exif-big-endian.jpg", func(a *contextexif.Attribution) {
+			a.Owner = fixtureArtist // the file's own photographer: override_exif applies
 			a.OverrideExif = true
 			a.DefaultArtist = "Someone Else"
 			a.DefaultCopyright = "CC BY-SA 4.0"
@@ -727,10 +734,10 @@ func TestOwnerRule(t *testing.T) {
 	})
 
 	t.Run("the owner's own photo still gets the configured copyright", func(t *testing.T) {
-		// scan-xmp-lens-only's IFD0 Artist is "Neven Falica", the configured
-		// owner, written without the <email> the config default carries.
+		// scan-xmp-lens-only's IFD0 Artist is fixtureArtist, made the owner
+		// here, written without the <email> the config default carries.
 		got := block(t, "scan-xmp-lens-only.jpg", func(a *contextexif.Attribution) {
-			a.Owner = "Neven Falica"
+			a.Owner = fixtureArtist
 		})
 		if !strings.Contains(got, "© 2023 Neven Falica · All rights reserved") {
 			t.Errorf("the owner's own photo lost its configured attribution\n--- got\n%s", got)
@@ -741,7 +748,7 @@ func TestOwnerRule(t *testing.T) {
 		got := block(t, "other-owner.jpg", func(a *contextexif.Attribution) {
 			a.OverrideExif = true // would otherwise replace the artist outright
 		})
-		if !strings.Contains(got, "© 2015 Vedran Falica") || strings.Contains(got, "nfalica@gmail.com") {
+		if !strings.Contains(got, "© 2015 Vedran Falica") || strings.Contains(got, "default_user@example.com") {
 			t.Errorf("override_exif overwrote another photographer's attribution\n--- got\n%s", got)
 		}
 	})

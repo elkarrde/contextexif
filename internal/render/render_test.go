@@ -144,7 +144,7 @@ func TestLinesCheckedByDefault(t *testing.T) {
 			cfg.Sections[i].Checked = &off
 		}
 	}
-	fields := map[string]string{"Camera": "Pentax MX", "Artist": "Neven Falica"}
+	fields := map[string]string{"Camera": "Pentax MX", "Artist": "Default User"}
 
 	for _, l := range render.Lines(cfg, fields) {
 		switch l.Key {
@@ -164,7 +164,7 @@ func TestLinesCheckedByDefault(t *testing.T) {
 
 	// Block is unaffected: what is copied is the window's business, and the
 	// text block is still the whole rendered output.
-	if !strings.Contains(render.Block(cfg, fields), "© Neven Falica") {
+	if !strings.Contains(render.Block(cfg, fields), "© Default User") {
 		t.Error("Block dropped a line that is merely unchecked")
 	}
 }
@@ -175,7 +175,7 @@ func TestLinesCheckedByDefault(t *testing.T) {
 func TestLinesHidesAttributionEntirely(t *testing.T) {
 	cfg := mustDefault(t)
 	cfg.General.ShowAuthorCopyright = false
-	for _, l := range render.Lines(cfg, map[string]string{"Artist": "Neven Falica"}) {
+	for _, l := range render.Lines(cfg, map[string]string{"Artist": "Default User"}) {
 		if l.Key == "attribution" {
 			t.Errorf("attribution line survived show_author_copyright = false: %+v", l)
 		}

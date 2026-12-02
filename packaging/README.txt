@@ -77,10 +77,12 @@ iso3200.net: make a key on the key page it opens, paste it in, and press
 Log in. Then, when a camera or lens someone wrote isn't in your collection,
 a note says so under that line, naming the closest one you do have (a scan
 tagged Pentax MV1 when your camera is an MV). The note is never copied. To
-correct the file itself, use Roll Data Manager. If you logged in with
-version 0.10.0, press Sync now once to fetch your cameras. That
-button (Log in, Sync now) is the only thing that ever goes online; opening a
-photograph reads the copy kept on your computer.
+correct the file itself, use Roll Data Manager. The copyright line also
+takes your name from your iso3200.net profile, unless the settings file
+names you. If you logged in before version 0.12.0, press Sync now once to
+fetch your cameras and that name. That button (Log in, Sync now) is the
+only thing that ever goes online; opening a photograph reads the copy kept
+on your computer.
 
 Uninstalling
 ------------

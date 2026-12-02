@@ -306,6 +306,13 @@ tools, not on this list.
      Admin allow list (`iso3200-geardb/CLAUDE.md`, open items). A public route
      is a decision in that repo; until it exists the dialog works at home only,
      and `CONTEXTEXIF_SERVER` points it elsewhere.
+   - **An email for the © line** (asked 2026-12-02). Since 0.12.0 the © line
+     takes the photographer's iso3200.net display name, but `/my/api/me/` has
+     no email, so the line has none unless `config.toml` gives one. Wanted: an
+     opt-in field on the profile ("show on photo credits"), returned by
+     `/my/api/me/` and carried by geardb-names' `myapi.Me`. A change in
+     iso3200-geardb first; here it is one field more in `Cache` and
+     `nameTheOwner`.
    - ~~**The real server**~~ answered 0.10.0 on the Windows box (2026-12-01).
      The cameras route (0.11.0) is so far tested against the stand-ins only.
 3. **Typos back to the catalogue — a proposal for iso3200-geardb, now Roll

@@ -40,8 +40,8 @@ func TestWithYear(t *testing.T) {
 	tests := []struct {
 		year, artist, want string
 	}{
-		{"2016", "Neven Falica", "2016 Neven Falica"},
-		{"", "Neven Falica", "Neven Falica"}, // year = "none", or no date tag
+		{"2016", "Default User", "2016 Default User"},
+		{"", "Default User", "Default User"}, // year = "none", or no date tag
 		{"2016", "", "2016"},                 // no artist anywhere: the year still reads as "© 2016"
 		{"", "", ""},                         // nothing to say; the renderer drops the line
 	}

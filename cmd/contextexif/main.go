@@ -39,7 +39,7 @@ import (
 // versioning convention in CHANGELOG.md: the minor for anything visible (a
 // window-layout or behaviour change, a change in how metadata is parsed), the
 // patch for a batch of fixes or small tweaks.
-const version = "0.11.0"
+const version = "0.12.0"
 
 func main() {
 	args := os.Args[1:]
@@ -114,19 +114,24 @@ func run(path string) error {
 	if err != nil {
 		return err
 	}
-	nameTheOwner(&cfg.Attribution)
-
 	acct := theAccount()
 	read := func() ([]ui.Line, error) {
+		// Who "you" are is decided on every read, not once: logging in
+		// through the dialog re-reads the photograph, and the © line should
+		// then carry the iso3200.net name.
+		c := cfg
 		var known catalogue.Known
 		if acct != nil {
 			known = catalogue.Known{Owns: acct.Owns(), OwnsCamera: acct.OwnsCamera()}
+			nameTheOwner(&c.Attribution, acct.DisplayName())
+		} else {
+			nameTheOwner(&c.Attribution, "")
 		}
-		res, err := meta.Analyse(data, cfg, known)
+		res, err := meta.Analyse(data, c, known)
 		if err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
-		return presentable(cfg, res), nil
+		return presentable(c, res), nil
 	}
 	lines, err := read()
 	if err != nil {
@@ -156,20 +161,25 @@ func run(path string) error {
 // The shipped config.default.toml carries no name — it is embedded in every
 // copy of the binary, and one photographer's name has no business in another's
 // default output — so on a machine that has never been configured the © line
-// would have nothing to put on it. The OS account answers that well enough
-// (contextexif.AccountArtist, which falls back to a placeholder when the account
-// is called something like "Administrator").
+// would have nothing to put on it. In order: the photographer's iso3200.net
+// display name (iso3200, from the collection fetched at Log in / Sync; "" when
+// not logged in or not set) — the name they chose to be known by — then the OS
+// account (contextexif.AccountArtist, which falls back to the "Default User"
+// placeholder when the account is called something like "Administrator").
 //
 // Owner is filled from the same name, and this is the part worth being careful
 // about: owner is what stops the configured attribution being stamped on a
 // photograph somebody else took. Leaving it empty while filling in an artist
 // would mean an auto-detected name quietly claiming the copyright on a
 // stranger's frame. They travel together or not at all.
-func nameTheOwner(a *contextexif.Attribution) {
+func nameTheOwner(a *contextexif.Attribution, iso3200 string) {
 	if a.DefaultArtist != "" {
 		return
 	}
-	a.DefaultArtist = contextexif.AccountArtist()
+	a.DefaultArtist = strings.TrimSpace(iso3200)
+	if a.DefaultArtist == "" {
+		a.DefaultArtist = contextexif.AccountArtist()
+	}
 	if a.Owner == "" {
 		a.Owner = a.DefaultArtist
 	}
