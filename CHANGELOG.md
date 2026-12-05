@@ -24,6 +24,13 @@ after that version, so `README.md` names it too.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Uninstalling no longer flashes a console window** ("Pinging 127.0.0.1…",
+  seen on Windows 11). The self-delete's `cmd.exe` was started with
+  `CREATE_NO_WINDOW | DETACHED_PROCESS`; Windows ignores the first with the
+  second, so `ping` got a visible console. Now `CREATE_NO_WINDOW` only.
+
 ## [0.12.0] — 2026-12-02
 
 ### Changed

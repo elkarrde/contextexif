@@ -300,7 +300,7 @@ func runningFrom(dir string) bool {
 	return samePath(filepath.Dir(self), dir)
 }
 
-// scheduleRemoval starts a detached, windowless cmd.exe that waits a few
+// scheduleRemoval starts a windowless cmd.exe that waits a few
 // seconds and then deletes dir. The command line is set verbatim (SysProcAttr's
 // CmdLine) because the redirection and the "&" are shell syntax: passed as
 // exec.Command arguments they would be quoted and handed to cmd as literals.
@@ -308,12 +308,19 @@ func runningFrom(dir string) bool {
 // ping is the wait, not timeout: timeout reads the console, and a
 // -H=windowsgui process has none, so it would exit immediately with "input
 // redirection is not supported" and the delete would race the still-running exe.
+//
+// CREATE_NO_WINDOW alone, never with DETACHED_PROCESS: Windows ignores
+// CREATE_NO_WINDOW when DETACHED_PROCESS is set, so cmd.exe then has no
+// console and ping.exe, a console program, gets a new *visible* one — the
+// "Pinging 127.0.0.1" window seen on Windows 11 (2026-12-05). With
+// CREATE_NO_WINDOW cmd.exe gets a hidden console, which ping inherits; the
+// process still outlives us (Release only drops our handle).
 func scheduleRemoval(dir string) error {
 	cmd := exec.Command("cmd.exe")
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
 		CmdLine:       `cmd.exe /c ping -n 5 127.0.0.1 >nul & rd /s /q "` + dir + `"`,
-		CreationFlags: windows.CREATE_NO_WINDOW | windows.DETACHED_PROCESS,
+		CreationFlags: windows.CREATE_NO_WINDOW,
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("setup: schedule removal of %s: %w", dir, err)
